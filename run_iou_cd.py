@@ -1,32 +1,3 @@
-"""
-run_iou_cd.py —— 消融实验 Baseline（论文表1第一行）：SAM 3 候选掩码 + 仅凭 IoU 直接比较，无全局匹配。
-
-规则（每个提示词独立处理，最后按像素取并集）：
-  1. 对两时相同一提示词的候选掩码两两计算 IoU；
-  2. IoU > --iou-same-threshold 的节点对按 IoU 从高到低一对一贪心配对，视为同一对象（不标变化）；
-  3. 其余掩码按 --unmatched-rule 生成变化：
-       symdiff：剩余掩码再按 IoU 贪心配对，取对称差 (A∪B)-(A∩B) 为变化，落单的掩码整块为变化
-                （论文原 Baseline 的做法）；
-       object ：所有未配对的掩码整块为变化，出图规则与主方法相同。
-                审稿意见 8 要求在相同候选掩码上比较匹配策略，建议用 object，
-                否则 Baseline 与主方法之间的差距同时包含了“匹配策略”和“出图规则”两种因素。
-
-参数修改方式
-  - 数据 / SAM 3 参数、候选掩码优化参数与 run_graph_cd.py 完全相同（同名同义，说明见该文件头部），
-    命令行覆盖即可；与主方法使用同一个 --cache-dir 时，两者的候选掩码完全一致。
-  - Baseline 默认【不做】候选掩码优化（论文 Baseline 不含该模块）；
-    需要与主方法使用同一批优化后候选时，加 --dedup --dbscan。
-  - Baseline 专有参数：
-      --iou-same-threshold  IoU 大于该值视为同一对象（0.7）
-      --unmatched-rule      symdiff / object（symdiff）
-  - 完整生效参数与评估指标写入 <output-dir>/run_config.json。
-
-示例
-  python run_iou_cd.py --data-root /root/autodl-tmp/LEVIR-CD --mode test --prompts building \\
-      --sam3-ckpt /root/autodl-tmp/sam3_graph/sam3/model/sam3.pt \\
-      --cache-dir ./cache/LEVIR-CD_test --unmatched-rule object --output-dir ./result/LEVIR-CD_iou --eval
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -49,9 +20,8 @@ from run_graph_cd import (
 )
 from utils_eval import Evaluator, Pixel_evaluation, binary_metrics
 
-
 def greedy_pairs(iou: np.ndarray, threshold: float, strict: bool = True) -> List[Tuple[int, int]]:
-    """按 IoU 从高到低一对一贪心配对；strict=True 时只保留 IoU > threshold 的节点对。"""
+
     if iou.size == 0:
         return []
     n, m = iou.shape
@@ -69,7 +39,6 @@ def greedy_pairs(iou: np.ndarray, threshold: float, strict: bool = True) -> List
         pairs.append((i, j))
     return pairs
 
-
 def iou_change_map(
     nodes_a: Sequence[Node],
     nodes_b: Sequence[Node],
@@ -77,7 +46,7 @@ def iou_change_map(
     iou_threshold: float,
     unmatched_rule: str = "symdiff",
 ) -> np.ndarray:
-    """单个提示词的 Baseline 变化图（uint8 0/1）。"""
+
     h, w = image_shape
     change = np.zeros((h, w), dtype=bool)
     if not nodes_a and not nodes_b:
@@ -100,7 +69,6 @@ def iou_change_map(
         change |= nodes_b[j].mask
     return change.astype(np.uint8)
 
-
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="Baseline：SAM 3 候选掩码 + IoU 直接比较（无全局匹配）",
@@ -109,7 +77,7 @@ def parse_args() -> argparse.Namespace:
     add_data_args(p)
     add_sam3_args(p)
     add_candidate_args(p)
-    # Baseline 默认不做候选掩码优化（论文表1 Baseline 定义）；需要时加 --dedup / --dbscan
+
     p.set_defaults(dedup=False, dbscan=False)
     g = p.add_argument_group("Baseline")
     g.add_argument("--iou-same-threshold", type=float, default=0.7, help="IoU 大于该值视为同一对象")
@@ -118,12 +86,11 @@ def parse_args() -> argparse.Namespace:
     g.add_argument("--eval", action="store_true")
     return p.parse_args()
 
-
 def main() -> None:
     args = parse_args()
     dataset = build_dataset(args, return_binary=args.eval, return_semantic=False)
     candidate_cfg = candidate_config_from_args(args)
-    # 只用 GraphCDPipeline 的 SAM 3 推理、缓存与候选优化部分，不用其匹配
+
     pipeline = GraphCDPipeline(
         sam3_checkpoint=args.sam3_ckpt,
         prompts=args.prompts,
@@ -164,7 +131,6 @@ def main() -> None:
         Pixel_evaluation(evaluator, os.path.join(args.output_dir, f"{args.mode}_EvaResults.txt"), PixelEva=True)
         extra["metrics"] = binary_metrics(evaluator)
     print(f"[完成] 参数与结果已写入 {save_run_config(args, args.output_dir, extra)}")
-
 
 if __name__ == "__main__":
     main()

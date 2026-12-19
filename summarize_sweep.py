@@ -1,12 +1,3 @@
-"""
-summarize_sweep.py —— 把 run_param_sweep.py 的 CSV 汇总成对照表
-
-用法：
-    python summarize_sweep.py result/sweep_LEVIR_test/param_sweep.csv [更多 csv ...]
-
-输出：每个参数一行（默认值 / 最优值 / 两者 IoU / 变化量），以及 Markdown 表格。
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -15,7 +6,6 @@ import json
 import os
 from typing import Dict, List
 
-# 各参数的默认值（与代码默认配置一致）
 DEFAULTS: Dict[str, str] = {
     "candidate.dedup": "True",
     "candidate.dbscan": "True",
@@ -70,11 +60,9 @@ DEFAULTS: Dict[str, str] = {
     "second.second_order_center": "False",
 }
 
-
 def load(path: str) -> List[Dict]:
     with open(path, encoding="utf-8") as f:
         return list(csv.DictReader(f))
-
 
 def summarize(rows: List[Dict], name: str, path: str) -> None:
     base = next((r for r in rows if r["param"] == "(default)"), None)
@@ -105,14 +93,12 @@ def summarize(rows: List[Dict], name: str, path: str) -> None:
         json.dump({"baseline_IoU": base_iou, "best": best}, f, ensure_ascii=False, indent=2)
     print(f"\n[写入] {out}")
 
-
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("csv", nargs="+")
     args = ap.parse_args()
     for path in args.csv:
         summarize(load(path), os.path.dirname(path) or path, path)
-
 
 if __name__ == "__main__":
     main()

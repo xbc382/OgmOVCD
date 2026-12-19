@@ -1,52 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-run_mask_perturbation.py —— 候选掩码受控扰动测试（审稿意见 10：漏分割、过分割）
-
-═══════════════════════════════════════════════════════════════════════════════
-做法
-═══════════════════════════════════════════════════════════════════════════════
-在缓存的 SAM 3 候选掩码（候选掩码优化之前的原始候选）上施加三类人为扰动，标签不变，
-比较各方法的指标随扰动强度的变化。不重跑 SAM 3，只需要已有的节点缓存（--cache-dir）。
-
-  drop   删除：每个候选以概率 p 被整体删除，模拟目标漏检（对象级漏分割）。
-  split  拆分：每个候选以概率 p 被一条垂直于其主轴的直线切成两块，模拟过分割；
-         切分位置取该候选像素在主轴上投影的 30%–70% 分位之间的随机值，两块均不少于 4 像素，否则不拆。
-  erode  腐蚀：所有候选做半径 r 像素的形态学腐蚀（椭圆结构元），模拟边界收缩与局部漏分割；
-         腐蚀后为空的候选被删除（小目标随之漏检）。影像边界处不腐蚀（目标在画面外仍延续）。
-
-扰动对象 --perturb-side：
-  t2（默认）只扰动后一时相，前一时相作为参照，与配准偏移测试（run_shift_robustness.py）一致；
-  both       两个时相各自独立扰动（同一强度），更接近两期分割都有误差的情形。
-
-特征与置信度：拆分、腐蚀后的候选沿用原候选的特征向量与置信度（缓存只保存了池化后的特征，
-  无法按新掩码重新池化），质心与面积按新掩码重新计算。因此本测试考察的是候选掩码优化、匹配与
-  结构校验对掩码几何误差的敏感性，不包含特征随掩码变化的影响。
-
-随机性：每对影像、每个时相为每个候选抽取一个固定的随机数 u，u < p 时被删除 / 拆分。
-  同一重复内各强度共用这组随机数，因此强度增大时扰动集合单调扩大（p=0.2 删除的候选包含 p=0.1
-  删除的全部候选），曲线不受不同强度之间抽样差异的干扰。--repeats 次重复使用不同随机数，
-  混淆矩阵跨重复累计。腐蚀没有随机性，只运行一次。结果只由 --seed 决定，可复现。
-
-对比方法 --variants（与 run_shift_robustness.py 相同，默认 full baseline）：
-  full 完整方法；baseline IoU 直接比较；另可选 static / diag / iou / nograph / nocand。
-
-═══════════════════════════════════════════════════════════════════════════════
-输出（<output-dir>/）
-═══════════════════════════════════════════════════════════════════════════════
-  perturb_results.csv   每个 (方法, 扰动类型, 强度) 的 IoU / F1 / Precision / Recall、相对无扰动的下降，
-                        以及被扰动时相每对影像的平均候选数（检查扰动是否生效）
-  perturb_iou.png       三栏（删除 / 拆分 / 腐蚀），x = 扰动强度，y = IoU，每个方法一条线
-  perturb_f1.png
-  run_config.json
-
-示例（LEVIR-CD 测试集，与正式实验共用缓存，几分钟即可完成）
-  python run_mask_perturbation.py --data-root /root/autodl-tmp/LEVIR-CD --mode test --prompts building \\
-      --sam3-ckpt /root/autodl-tmp/sam3_graph/sam3/model/sam3.pt --cache-dir ./cache/LEVIR-CD_test \\
-      --output-dir ./result/perturb_LEVIR
-  # 两个时相都扰动、5 次重复、只看拆分
-  ... --perturb-side both --repeats 5 --perturbations split
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -78,10 +29,9 @@ PERTURB_LABELS = {"drop": "Deleted candidates (%)", "split": "Split candidates (
                   "merge": "Merged candidates (%)", "erode": "Erosion radius (px)"}
 PERTURB_TITLES = {"drop": "Deletion (missed objects)", "split": "Splitting (over-segmentation)",
                   "merge": "Merging (under-segmentation)", "erode": "Erosion (boundary shrinkage)"}
-MERGE_MAX_GAP = 2           # 合并候选时，外接框间隙不超过该值（像素）视为“相邻或重叠”
-MIN_PIECE_PX = 4            # 拆分后每块的最少像素数
-SPLIT_QUANTILES = (0.3, 0.7)  # 切分位置：主轴投影分位数的取值范围
-
+MERGE_MAX_GAP = 2
+MIN_PIECE_PX = 4
+SPLIT_QUANTILES = (0.3, 0.7)
 
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
@@ -123,30 +73,22 @@ def parse_args(argv=None) -> argparse.Namespace:
         raise ValueError("--repeats 至少为 1")
     return args
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 扰动
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 def new_node(node: Node, mask: np.ndarray, node_id: Optional[int] = None) -> Optional[Node]:
-    """按新掩码新建节点（重算质心与面积，沿用特征与置信度；不继承几何缓存与 outlier 标记）。"""
+
     ys, xs = np.nonzero(mask)
     if xs.size == 0:
         return None
     return Node(node.node_id if node_id is None else node_id, node.time, node.label, mask, node.score,
                 (float(xs.mean()), float(ys.mean())), int(xs.size), node.feat)
 
-
 def draw_randoms(seed: int, repeat: int, pair_idx: int, side: int, n: int) -> Dict[str, np.ndarray]:
-    """一对影像、一个时相、一次重复的随机数（各强度共用，使扰动集合随强度单调扩大）。"""
+
     rng = np.random.default_rng([seed, repeat, pair_idx, side])
     return {"drop": rng.random(n), "split": rng.random(n), "merge": rng.random(n),
             "q": rng.uniform(*SPLIT_QUANTILES, n)}
 
-
 def split_mask(mask: np.ndarray, q: float) -> Optional[Tuple[np.ndarray, np.ndarray]]:
-    """用垂直于主轴、位于主轴投影 q 分位处的直线把掩码切成两块；任一块过小时返回 None。"""
+
     ys, xs = np.nonzero(mask)
     if xs.size < 2 * MIN_PIECE_PX:
         return None
@@ -163,17 +105,15 @@ def split_mask(mask: np.ndarray, q: float) -> Optional[Tuple[np.ndarray, np.ndar
     m2[ys[~first], xs[~first]] = True
     return m1, m2
 
-
 def erode_mask(mask: np.ndarray, radius: int) -> np.ndarray:
     if radius <= 0:
         return mask
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1))
-    # 默认边界值对腐蚀相当于 +∞：影像边界处不腐蚀
+
     return cv2.erode(mask.astype(np.uint8), kernel) > 0
 
-
 def perturb_nodes(nodes: Sequence[Node], kind: str, level: float, rnd: Dict[str, np.ndarray]) -> List[Node]:
-    """对一个时相的候选施加一种扰动；level 为删除 / 拆分比例或腐蚀半径。level=0 时原样返回。"""
+
     if level <= 0:
         return list(nodes)
     if kind == "drop":
@@ -232,12 +172,6 @@ def perturb_nodes(nodes: Sequence[Node], kind: str, level: float, rnd: Dict[str,
         return out
     raise ValueError(f"未知的扰动类型 {kind}")
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 主流程
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 def main(argv=None) -> None:
     args = parse_args(argv)
     if args.task_mode != "binary":
@@ -259,7 +193,7 @@ def main(argv=None) -> None:
     pipeline = build_pipeline(args)
     variants = build_variants(args.variants, pipeline)
     evaluators = {(v, k, lv): Evaluator(num_class=2) for v in variants for k in kinds for lv in levels[k]}
-    counts = {(k, lv): [0, 0] for k in kinds for lv in levels[k]}  # [候选总数, 计数次数]
+    counts = {(k, lv): [0, 0] for k in kinds for lv in levels[k]}
     print(f"[开始] {args.mode} 集 {len(dataset)} 对 | 扰动 {kinds} | 时相 {args.perturb_side} | "
           f"重复 {args.repeats} 次 | 方法 {list(variants)}")
 
@@ -269,7 +203,7 @@ def main(argv=None) -> None:
         shape = img_a.shape[:2]
         gt_i = gt.astype(int)
         nodes_a, nodes_b = pipeline.get_raw_nodes(img_a, img_b, name=name)
-        pipeline._neighbors.clear()  # 邻接缓存只在同一对影像内复用
+        pipeline._neighbors.clear()
 
         clean = run_variants(pipeline, variants, nodes_a, nodes_b, shape, args)
         n_clean = len(nodes_b) + (len(nodes_a) if both else 0)
@@ -295,7 +229,6 @@ def main(argv=None) -> None:
         if (idx + 1) % 10 == 0 or idx + 1 == len(dataset):
             print(f"  进度 {idx + 1}/{len(dataset)}")
 
-    # ── 汇总 ──
     metrics = {key: binary_metrics(ev) for key, ev in evaluators.items()}
     rows = []
     for v in variants:
@@ -338,7 +271,6 @@ def main(argv=None) -> None:
             line = " ".join(f"{lv}:{(metrics[(v, k, lv)].get('IoU') or 0) * 100:.2f}" for lv in levels[k])
             print(f"  {v:9s} {k:5s} IoU(%) {line}")
     print(f"[完成] 结果写入 {args.output_dir}")
-
 
 if __name__ == "__main__":
     main()

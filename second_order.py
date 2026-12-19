@@ -13,13 +13,11 @@ import numpy as np
 
 from models import Node
 
-
 def neighbour_lists(*args, **kwargs) -> List[List[int]]:
     raise NotImplementedError(
         "neighbour_lists: implementation withheld for anonymous review; "
         "it will be released after the paper is accepted."
     )
-
 
 def relative_shift_consistency(*args, **kwargs) -> np.ndarray:
     raise NotImplementedError(

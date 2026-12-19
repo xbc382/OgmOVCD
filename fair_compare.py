@@ -1,26 +1,3 @@
-"""
-fair_compare.py —— 公平的匹配策略对比
-
-问题：此前"贪心 / 匈牙利"是在相似度 S 上直接分配（无虚拟节点），
-而 Sinkhorn 在带虚拟节点的概率 P 上分配，两者同时改变了
-  ① 求解算法（贪心 vs 最优传输迭代）
-  ② 是否存在虚拟节点（能否主动弃配）
-所以无法判断性能差异来自哪里。
-
-本脚本在**完全相同的输入与后处理**下比较四种组合：
-
-  sinkhorn           带虚拟节点，在 P 上分配（原方法）
-  hungarian_dustbin  带虚拟节点，在 P 上做精确最大权二分匹配
-  hungarian          无虚拟节点，在 S 上分配
-  greedy             无虚拟节点，在 S 上贪心分配
-
-候选优化只执行一次（prepare_all），四组配置共用，因此差异只来自匹配模块本身。
-
-用法：
-  python fair_compare.py --data-root /root/autodl-tmp/LEVIR-CD --mode val \\
-      --prompts building --sam3-ckpt ./sam3/model/sam3.pt \\
-      --cache-dir ./cache/LEVIR-CD_val --output result/fair_LEVIR_val.csv
-"""
 from __future__ import annotations
 
 import argparse
@@ -36,7 +13,6 @@ from run_graph_cd import (
 from run_param_sweep import evaluate, prepare_all
 
 METHODS = ("sinkhorn", "hungarian_dustbin", "hungarian", "greedy")
-
 
 def main() -> None:
     ap = argparse.ArgumentParser()
@@ -78,7 +54,6 @@ def main() -> None:
         pairs.append({"name": name, "shape": img_a.shape[:2],
                       "na": na, "nb": nb, "gt": __import__("numpy").asarray(gt).astype(bool)})
 
-    # 候选优化只做一次，四组配置共用
     prepared = prepare_all(pairs, pipeline, cand)
     print(f"[数据] {args.mode}  {len(pairs)} 对  θ∈{args.thetas}")
 
@@ -109,7 +84,6 @@ def main() -> None:
         w.writeheader()
         w.writerows(rows)
     print(f"[写入] {args.output}")
-
 
 if __name__ == "__main__":
     main()

@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import argparse
@@ -26,16 +25,12 @@ DATASETS = {
 }
 CAT_NAMES = {1: "① 基础模型未检出", 2: "② 候选优化剔除", 3: "③a 改扩建/局部拆除",
              4: "③b 其他匹配为未变化", 5: "④ 结构校验恢复", 6: "⑤ 正确检出"}
-# 内部编号：1 未检出，2 剔除，3 匹配(待拆 3a/3b)，4 结构校验恢复，5 正确检出
-# 输出时把 3 拆成 3a / 3b（3a=3，3b=6 的内部槽位见 assign_categories）
-
 
 def union_masks(nodes, shape) -> np.ndarray:
     m = np.zeros(shape, dtype=bool)
     for n in nodes:
         m |= n.mask.astype(bool)
     return m
-
 
 def translate(mask: np.ndarray, dy: float, dx: float) -> np.ndarray:
     out = np.zeros_like(mask)
@@ -48,22 +43,20 @@ def translate(mask: np.ndarray, dy: float, dx: float) -> np.ndarray:
     out[ys0:ys1, xs0:xs1] = mask[ys0 - dy:ys1 - dy, xs0 - dx:xs1 - dx]
     return out
 
-
 def assign_categories(gt, raw_any, kept_any, rej_any, matched_any, restored_any, match_diff):
-    """返回 0..5 的类别图（0 = 非真值像素）；3=③a，4=③b，5=④，6=⑤，1=①，2=②。"""
+
     cat = np.zeros(gt.shape, dtype=np.uint8)
     cat[gt & ~raw_any] = 1
     cat[gt & (cat == 0) & rej_any & ~kept_any] = 2
     cat[gt & (cat == 0) & matched_any] = 3
-    cat[gt & (cat == 3) & match_diff] = 3      # 3a 槽位
-    cat[gt & (cat == 3) & ~match_diff] = 4     # 3b 槽位
+    cat[gt & (cat == 3) & match_diff] = 3
+    cat[gt & (cat == 3) & ~match_diff] = 4
     cat[gt & (cat == 0) & restored_any] = 5
     cat[gt & (cat == 0)] = 6
     return cat
 
-
 def instance_isolation(gt: np.ndarray, radius: int = 10):
-    """把真值变化实例分为孤立 / 非孤立：膨胀 radius 像素后是否触及其它实例。"""
+
     lab, n = ndimage.label(gt, structure=np.ones((3, 3), dtype=int))
     isolated = np.zeros(n + 1, dtype=bool)
     if n == 0:
@@ -80,7 +73,6 @@ def instance_isolation(gt: np.ndarray, radius: int = 10):
                (lab[y0:y1, x0:x1] != k)
         isolated[k] = not bool(near.any())
     return lab, n, isolated
-
 
 def main() -> None:
     ap = argparse.ArgumentParser()
@@ -118,9 +110,9 @@ def main() -> None:
         )
         print(f"\n[{ds_name}] {len(ds)} 对，conf={spec['conf']}", flush=True)
 
-        px_counts = np.zeros(7, dtype=np.int64)      # 内部槽位 1..6
+        px_counts = np.zeros(7, dtype=np.int64)
         inst_counts = np.zeros(7, dtype=np.int64)
-        strata = {}                                   # 层 -> [tp, fp, fn, matched_px, gt_px]
+        strata = {}
         iso_stats = {"on": {"iso": [0, 0], "non": [0, 0]}, "off": {"iso": [0, 0], "non": [0, 0]}}
         events, rejects_gt, fp_split = [], [], []
         total_gt = 0
@@ -142,7 +134,6 @@ def main() -> None:
             adj_a = build_adjacency(na, graph_cfg) if graph_cfg.enabled_steps else []
             adj_b = build_adjacency(nb, graph_cfg) if graph_cfg.enabled_steps else []
 
-            # 关结构校验的变化图
             change_off = change_map_from_result(na, nb, res0, shape)
             res1, info = (graph_structure_check(
                 na, nb, res0, shape, graph_cfg,
@@ -152,7 +143,6 @@ def main() -> None:
             ) if graph_cfg.enabled_steps else (res0, {"stats": {}}))
             change_on = change_map_from_result(na, nb, res1, shape)
 
-            # 与主流程逐位一致性校验（同一批缓存与配置）
             prod = pipeline.match_prepared(groups, shape, match_cfg, graph_cfg, cand_out.stats)
             if not np.array_equal(prod.change_map.astype(bool), change_on):
                 identical = False
@@ -175,7 +165,6 @@ def main() -> None:
                     if str(a0) == "changed" and str(a1) != "changed":
                         restored_any |= n.mask.astype(bool)
 
-            # ③a：初始匹配对按平均位移对齐后的差异区域（差异 ≥50% 落在真值上才计入）
             match_diff = np.zeros(shape, dtype=bool)
             for i, j in res0.pairs:
                 dy = nb[j].centroid[1] - na[i].centroid[1]
@@ -190,7 +179,6 @@ def main() -> None:
             for c in range(1, 7):
                 px_counts[c] += int(np.count_nonzero(cat == c))
 
-            # 实例归属与召回
             lab, n_inst, isolated = instance_isolation(gt, args.isolation_radius)
             if n_inst:
                 for k in range(1, n_inst + 1):
@@ -200,8 +188,7 @@ def main() -> None:
                         continue
                     cov_on = int((comp & change_on).sum()) / area
                     cov_off = int((comp & change_off).sum()) / area
-                    # 实例口径（写死）：被最终变化图覆盖 ≥50% 记为 ⑤ 正确检出；
-                    # 否则按其未检出像素（①–④）的多数类别归属，保证同一实例只计入一类
+
                     if cov_on >= 0.5:
                         major = 6
                     else:
@@ -216,7 +203,6 @@ def main() -> None:
                     iso_stats["off"][group][0] += int(cov_off >= 0.5)
                     iso_stats["off"][group][1] += 1
 
-            # 结构校验改判事件
             for side, nodes, s0, s1 in (("A", na, res0.state_a, res1.state_a),
                                         ("B", nb, res0.state_b, res1.state_b)):
                 for k, (a0, a1) in enumerate(zip(s0, s1)):
@@ -225,7 +211,6 @@ def main() -> None:
                                        "area": int(nodes[k].area),
                                        "from": str(a0), "to": str(a1)})
 
-            # 被删且与真值有重叠的候选（误删嫌疑）
             for side, nodes in (("A", cand_out.rejected_a), ("B", cand_out.rejected_b)):
                 for n in nodes:
                     ov = int((n.mask.astype(bool) & gt).sum())
@@ -235,14 +220,12 @@ def main() -> None:
                                            "area": int(n.area), "gt_overlap": ov,
                                            "score": round(float(n.score), 4)})
 
-            # 逐对统计��密集度分层 + IoU/F1
             tp = int((change_on & gt).sum())
             fp = int((change_on & ~gt).sum())
             fn = int((~change_on & gt).sum())
             candidates_per_pair.append((len(raw_na) + len(raw_nb), tp, fp, fn,
                                         int(np.count_nonzero((cat == 3) | (cat == 4))), int(gt.sum())))
 
-            # 误检侧拆分
             fp_px = change_on & ~gt
             fp_mismatch = fp_px & matched_any
             outlier_masks = np.zeros(shape, dtype=bool)
@@ -261,7 +244,6 @@ def main() -> None:
             if (idx + 1) % 100 == 0:
                 print(f"  {idx + 1}/{len(ds)}", flush=True)
 
-        # 汇总输出
         with open(os.path.join(out_dir, "fate_pixels.csv"), "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["category", "pixels", "share"])
@@ -287,7 +269,7 @@ def main() -> None:
         with open(os.path.join(out_dir, "strata.csv"), "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["stratum", "pairs", "IoU", "F1", "matched_share", "empty_gt_pairs"])
-            valid = [r for r in candidates_per_pair if r[5] > 0]   # 空真值对不参与分层与 IoU
+            valid = [r for r in candidates_per_pair if r[5] > 0]
             n_empty = len(candidates_per_pair) - len(valid)
             print(f"[{ds_name}] 空真值对 {n_empty}/{len(candidates_per_pair)}，已排除出分层统计", flush=True)
             if valid:
@@ -339,7 +321,6 @@ def main() -> None:
         for c in range(1, 7):
             print(f"    {CAT_NAMES[c]:22s} px={int(px_counts[c]):>10d} "
                   f"({px_counts[c] / max(1, total_gt):.4f})  inst={int(inst_counts[c])}", flush=True)
-
 
 if __name__ == "__main__":
     main()

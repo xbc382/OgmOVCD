@@ -1,17 +1,3 @@
-"""
-run_conf_sensitivity.py —— SAM 3 置信度阈值敏感性分析
-
-置信度阈值决定候选掩码的取舍，改变它必须重跑 SAM 3 推理，无法复用其他阈值的缓存，
-因此单独成脚本：对每个阈值建一份缓存，再用同一套下游配置（滑窗合并后的全部模块、
-带虚拟节点的 Sinkhorn）评估精度。
-
-用法：
-  python run_conf_sensitivity.py --data-root /root/autodl-tmp/LEVIR-CD --mode test \\
-      --prompts building buildings house --sam3-ckpt ./sam3/model/sam3.pt \\
-      --window-size 512 --window-stride 384 \\
-      --confidences 0.10 0.15 0.20 0.25 0.30 0.40 \\
-      --cache-root ./cache_conf_LEVIR --output result/conf_LEVIR_test.csv
-"""
 from __future__ import annotations
 
 import argparse
@@ -27,7 +13,6 @@ from run_graph_cd import (
     build_dataset, candidate_config_from_args, graph_config_from_args, match_config_from_args,
 )
 from run_param_sweep import _metrics
-
 
 def main() -> None:
     ap = argparse.ArgumentParser()
@@ -63,8 +48,7 @@ def main() -> None:
             merge_iou=args.merge_iou, merge_containment=args.merge_containment,
             merge_prompts=args.merge_prompts,
         )
-        # 逐对流式评估：每对影像算完即释放掩码，内存不随数据集规模增长
-        # （一次性保留全部节点时，SECOND 1694 对 × 约 80 候选会超出容器 80 GB 内存上限）
+
         raw = tp = fp = fn = 0
         for idx in range(len(ds)):
             name = ds.get_mask_name(idx)
@@ -95,7 +79,6 @@ def main() -> None:
         for r in rows:
             w.writerow({k: (round(v, 6) if isinstance(v, float) else v) for k, v in r.items()})
     print(f"[写入] {args.output}", flush=True)
-
 
 if __name__ == "__main__":
     main()

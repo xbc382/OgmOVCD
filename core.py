@@ -21,10 +21,8 @@ POSITION_NORMS = ("object", "diag")
 MATCHING_METHODS = ("sinkhorn", "direct", "greedy", "hungarian", "hungarian_dustbin")
 ASSIGNMENTS = ("greedy", "hungarian", "mutual", "one_to_many")
 
-
 @dataclass
 class MatchConfig:
-    """Hyper-parameters of cross-temporal object matching (defaults)."""
 
     feature_weight: float = 0.25
     position_weight: float = 0.25
@@ -89,10 +87,8 @@ class MatchConfig:
     def to_dict(self) -> Dict:
         return asdict(self)
 
-
 @dataclass
 class MatchResult:
-    """Container for one matching result (all fields are set by the implementation)."""
 
     S: np.ndarray
     P: np.ndarray
@@ -115,61 +111,47 @@ class MatchResult:
     def changed_b(self) -> np.ndarray:
         return np.array([str(x) == "changed" for x in self.state_b], dtype=bool)
 
-
 def _withheld(name: str):
     raise NotImplementedError(
         f"{name}: implementation withheld for anonymous review; "
         "it will be released after the paper is accepted."
     )
 
-
 def similarity_components(*args, **kwargs):
     _withheld("similarity_components")
-
 
 def combine_similarity(*args, **kwargs):
     _withheld("combine_similarity")
 
-
 def compute_similarity(*args, **kwargs):
     _withheld("compute_similarity")
-
 
 def overlap_statistics(*args, **kwargs):
     _withheld("overlap_statistics")
 
-
 def valid_pairs(*args, **kwargs):
     _withheld("valid_pairs")
-
 
 def shape_reliability(*args, **kwargs):
     _withheld("shape_reliability")
 
-
 def match_probability(*args, **kwargs):
     _withheld("match_probability")
-
 
 def assign(*args, **kwargs):
     _withheld("assign")
 
-
 def assign_direct(*args, **kwargs):
     _withheld("assign_direct")
-
 
 def assign_hungarian_dustbin(*args, **kwargs):
     _withheld("assign_hungarian_dustbin")
 
-
 def result_from_probability(*args, **kwargs):
     _withheld("result_from_probability")
 
-
 def match_nodes(*args, **kwargs):
     _withheld("match_nodes")
-
 
 def change_map_from_result(*args, **kwargs):
     _withheld("change_map_from_result")

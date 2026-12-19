@@ -1,60 +1,3 @@
-"""
-run_weight_sensitivity.py —— 三要素权重 α / β / γ 敏感性分析（审稿意见 5、9、14），
-以及动态权重参数（Δ、k_A、k_R）的备用扫描。默认在验证集上进行。
-
-═══════════════════════════════════════════════════════════════════════════════
-实验方案
-═══════════════════════════════════════════════════════════════════════════════
-A. 单纯形网格  --sweep simplex（默认开启）
-   在 α+β+γ=1 上按步长 --step（0.1）取全部组合，共 66 组，并额外加入默认权重 (0.25, 0.25, 0.5)。
-   三个顶点 = 单要素（仅特征 / 仅位置 / 仅重叠），三条边 = 两要素组合，内部 = 三要素组合，
-   因此“逐项消融”和“两两交互消融”都包含在这一张图里（审稿意见 9）。
-   输出三元热力图（IoU、F1），标出默认权重与最优权重。
-B. 单因素扫描  --sweep oat（默认开启）
-   以默认权重为中心，令某一权重 w 取 --oat-values，其余两项按默认比例分配 1−w
-   （例如 α=0.5 时 β:γ 保持 0.25:0.5，即 β=0.1667、γ=0.3333）。三条曲线画在同一幅图上，
-   x = 被扫描权重的取值，y = IoU，空心圆标出默认权重。
-C. 动态权重  --sweep dynamic（备用，默认不运行）
-   固定 α / β / γ，扫描 Δ × k_A × k_R；Δ = 0 即固定权重。按 k_R 分面，每个 k_A 一条曲线。
-
-θ 的处理：默认 τ、z、θ 全部固定为当前命令行取值（只看权重本身的影响）；
-   给出 --thresholds 时，每组权重还会在这些 θ 中取最优，另出一套“重新选 θ 后”的图，
-   用于说明“换一组权重后重新选 θ 能否追上默认权重”。
-动态权重：A、B 中默认开启（与完整方法一致，--position-weight / --overlap-weight 为基准值，
-   实际调整量 δ = min(Δ, β, γ)，β 或 γ 为 0 的组合自动退化为固定权重）；
-   加 --no-dynamic-weights 得到固定权重版本。
-
-建议流程（与 run_ablation_group1.py 配合，全部在验证集上）：
-   ① run_ablation_group1.py 在默认权重下选 τ / z / θ；
-   ② 本脚本以 ① 的参数扫描权重，报告三元图与单因素曲线；若最优区域包含默认权重
-      （或与最优相差 < 1 个 IoU 点），说明结果对权重不敏感，沿用默认权重；
-      否则改用最优权重，再回到 ① 复核 τ / z / θ；
-   ③ 固定全部参数后用 run_graph_cd.py 在测试集上运行一次。
-
-═══════════════════════════════════════════════════════════════════════════════
-输出（<output-dir>/）
-═══════════════════════════════════════════════════════════════════════════════
-  weight_sensitivity.csv      每组设置 × 每个 θ 的 IoU / F1 / Precision / Recall / OA / Kappa
-  ternary_iou.png / ternary_f1.png          A（固定 θ）
-  ternary_iou_best_theta.png                A（每组权重取最优 θ，仅给出 --thresholds 时）
-  oat_iou.png / oat_f1.png                  B（固定 θ）；oat_iou_best_theta.png 同上
-  dynamic_iou.png                           C
-  weight_summary.json         各扫描的默认值、最优值、与最优相差 1 个 IoU 点以内的组合数
-  run_config.json             全部参数
-
-运行开销：SAM 3 推理只在第一次（或缓存不存在时）进行；之后每组设置只做相似度加权、
-Sinkhorn、分配与结构校验。LEVIR-CD 验证集 64 对、A+B 共约 100 组设置，预计数分钟到二十分钟。
-
-示例（LEVIR-CD 验证集；τ/z/θ 用 run_ablation_group1.py 选出的值）
-  python run_weight_sensitivity.py --data-root /root/autodl-tmp/LEVIR-CD --mode val --prompts building \\
-      --sam3-ckpt /root/autodl-tmp/sam3_graph/sam3/model/sam3.pt --cache-dir ./cache/LEVIR-CD_val \\
-      --output-dir ./result/weights_LEVIR_val --temperature 0.05 --dustbin-score 0.5 --match-threshold 0.5
-  # 同时报告“重新选 θ 后”的结果
-  ... --thresholds 0.3 0.4 0.5 0.6
-  # 动态权重参数（备用，暂不运行）
-  ... --sweep dynamic --output-dir ./result/dynamic_LEVIR_val
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -98,7 +41,6 @@ SWEEPS = ("simplex", "oat", "dynamic")
 WEIGHT_NAMES = ("alpha", "beta", "gamma")
 WEIGHT_SYMBOLS = ("α (feature)", "β (position)", "γ (overlap)")
 
-
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="三要素权重 α/β/γ 与动态权重参数的敏感性分析（默认验证集）",
@@ -126,34 +68,24 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.set_defaults(mode="val", output_dir="./result/weight_sensitivity", eval=True)
     return p.parse_args(argv)
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 扫描设置
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 def _r(x: float) -> float:
     return round(float(x), 6)
-
 
 def _weights_of(cfg: MatchConfig) -> np.ndarray:
     w = np.array([cfg.feature_weight, cfg.position_weight, cfg.overlap_weight], dtype=float)
     return w / w.sum()
 
-
 def with_weights(base: MatchConfig, w, **extra) -> MatchConfig:
     return replace(base, feature_weight=_r(w[0]), position_weight=_r(w[1]), overlap_weight=_r(w[2]), **extra)
 
-
 def eval_key(cfg: MatchConfig) -> Tuple:
-    """决定匹配结果的权重相关参数（相同 key 只评估一次）。δ=0 时 k_A、k_R 不影响结果。"""
+
     d = _r(cfg.effective_dynamic_delta)
     return (
         _r(cfg.feature_weight), _r(cfg.position_weight), _r(cfg.overlap_weight), d,
         _r(cfg.dynamic_area_scale) if d > 0 else None,
         _r(cfg.dynamic_aspect_scale) if d > 0 else None,
     )
-
 
 def simplex_settings(base: MatchConfig, step: float) -> List[Dict]:
     n = int(round(1.0 / step))
@@ -169,7 +101,6 @@ def simplex_settings(base: MatchConfig, step: float) -> List[Dict]:
     if all(s["point"] != w0 for s in out):
         out.append({"sweep": "simplex", "point": w0, "lattice": False, "cfg": with_weights(base, w0)})
     return out
-
 
 def oat_settings(base: MatchConfig, values: List[float]) -> List[Dict]:
     w0 = _weights_of(base)
@@ -188,7 +119,6 @@ def oat_settings(base: MatchConfig, values: List[float]) -> List[Dict]:
                         "point": tuple(_r(x) for x in w), "cfg": with_weights(base, w)})
     return out
 
-
 def dynamic_settings(base: MatchConfig, deltas, area_scales, aspect_scales) -> List[Dict]:
     out = []
     for ka in area_scales:
@@ -200,14 +130,8 @@ def dynamic_settings(base: MatchConfig, deltas, area_scales, aspect_scales) -> L
                             "point": tuple(_r(x) for x in _weights_of(base)), "cfg": cfg})
     return out
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 评估
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 def evaluate_pair(prepared, cfg: MatchConfig, thresholds, graph_cfg, shape) -> List[np.ndarray]:
-    """一组权重设置在一对影像上的变化图（每个 θ 一张），与主流程同一实现。"""
+
     probs = []
     for grp in prepared:
         comps = grp["comps"]
@@ -236,16 +160,9 @@ def evaluate_pair(prepared, cfg: MatchConfig, thresholds, graph_cfg, shape) -> L
         maps.append(change)
     return maps
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 输出
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 def _metric(metrics: Dict, key: str) -> float:
     v = metrics.get(key)
     return float("nan") if v is None else float(v)
-
 
 def write_csv(path: str, settings: List[Dict], thresholds, results: Dict) -> None:
     fields = ["sweep", "alpha", "beta", "gamma", "dynamic_weights", "dynamic_delta_effective",
@@ -265,7 +182,6 @@ def write_csv(path: str, settings: List[Dict], thresholds, results: Dict) -> Non
                     "dynamic_area_scale": cfg.dynamic_area_scale, "dynamic_aspect_scale": cfg.dynamic_aspect_scale,
                     "match_threshold": thr, **{k: m.get(k) for k in fields[9:]},
                 })
-
 
 def summarize(settings: List[Dict], results: Dict, theta0: float, thresholds, key: str, is_default) -> Dict:
     def val(s, thr):
@@ -292,7 +208,6 @@ def summarize(settings: List[Dict], results: Dict, theta0: float, thresholds, ke
         out["best_any_theta"] = {"point": best_any[2]["point"], "match_threshold": best_any[1]}
     return out
 
-
 def plot_simplex(out_dir, settings, results, theta0, thresholds, step, base_point, key_name) -> None:
     lattice = [s for s in settings if s.get("lattice")]
     points = [s["point"] for s in lattice]
@@ -316,7 +231,6 @@ def plot_simplex(out_dir, settings, results, theta0, thresholds, step, base_poin
                 os.path.join(out_dir, f"ternary_{metric.lower()}{suffix}.png"), points, vals, step, label,
                 title=f"{metric} over α + β + γ = 1 ({theta_txt})", marks=marks,
             )
-
 
 def plot_oat(out_dir, settings, results, theta0, thresholds, base_point) -> None:
     variants = [("", lambda s, m: _metric(results[(s["key"], theta0)], m))]
@@ -346,7 +260,6 @@ def plot_oat(out_dir, settings, results, theta0, thresholds, base_point) -> None
             ax.set_xlim(-0.03, 1.08)
             pu.save(fig, os.path.join(out_dir, f"oat_{metric.lower()}{suffix}.png"))
 
-
 def plot_dynamic(out_dir, settings, results, theta0, args) -> None:
     krs = sorted({s["k_R"] for s in settings})
     kas = sorted({s["k_A"] for s in settings})
@@ -362,12 +275,6 @@ def plot_dynamic(out_dir, settings, results, theta0, args) -> None:
     fig.suptitle(f"Dynamic weight parameters (θ = {theta0:g}; Δ = 0 is fixed weights)", fontsize=11,
                  color=pu.TEXT)
     pu.save(fig, os.path.join(out_dir, "dynamic_iou.png"))
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 主流程
-# ─────────────────────────────────────────────────────────────────────────────
-
 
 def main(argv=None) -> None:
     args = parse_args(argv)
@@ -414,7 +321,7 @@ def main(argv=None) -> None:
         for _, na, nb in groups:
             prepared.append({
                 "na": na, "nb": nb,
-                "comps": similarity_components(na, nb, shape, static_cfg),  # 不含 shape_t，按需补
+                "comps": similarity_components(na, nb, shape, static_cfg),
                 "shape_t": {},
                 "valid": valid_pairs(na, nb, base_cfg),
                 "adj_a": build_adjacency(na, graph_cfg) if graph_cfg.enabled_steps else None,
@@ -467,7 +374,6 @@ def main(argv=None) -> None:
                   f"{s[f'best_{metric_key}']:.4f} @ {s['best_point']} {s['best_setting']} | "
                   f"与最优相差 ≤1 点的组合 {s['within_1pt_of_best']}/{s['n_settings']}")
     print(f"[完成] 结果写入 {args.output_dir}")
-
 
 if __name__ == "__main__":
     main()

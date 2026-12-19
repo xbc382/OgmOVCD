@@ -13,10 +13,8 @@ from typing import Dict, List, Sequence
 
 from models import Node
 
-
 @dataclass
 class CandidateConfig:
-    """Hyper-parameters of candidate mask optimization (defaults)."""
 
     dedup: bool = True
     dbscan: bool = True
@@ -42,10 +40,8 @@ class CandidateConfig:
     def to_dict(self) -> Dict:
         return asdict(self)
 
-
 @dataclass
 class CandidateOutput:
-    """Container for the optimized candidate nodes of one pair."""
 
     nodes_a: List[Node]
     nodes_b: List[Node]
@@ -53,11 +49,9 @@ class CandidateOutput:
     rejected_b: List[Node] = None
     stats: Dict[str, int] = None
 
-
 def with_modules(cfg: CandidateConfig, dedup: bool = False, dbscan: bool = False) -> CandidateConfig:
-    """Return a copy of cfg with only the given modules enabled (for ablations)."""
-    return replace(cfg, dedup=dedup, dbscan=dbscan)
 
+    return replace(cfg, dedup=dedup, dbscan=dbscan)
 
 def optimize_candidates(*args, **kwargs):
     raise NotImplementedError(

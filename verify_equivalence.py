@@ -1,19 +1,3 @@
-"""
-verify_equivalence.py —— 逐 θ 严格核查三种分配得到的匹配对是否完全相同
-
-对每对影像、每个 θ，比较：
-  S 上 greedy vs hungarian
-  S 上 hungarian vs hungarian_dustbin（带虚拟节点）
-  P 上 greedy vs hungarian
-
-并统计“贪心可能输给匈牙利”的唯一情形：同一行/列里有两个以上可行边。
-另外记录两种解的总权重差 Σ S，判断是否存在真正的冲突。
-
-用法：
-  python verify_equivalence.py --data-root /root/autodl-tmp/LEVIR-CD --mode test \\
-      --prompts building --sam3-ckpt ./sam3/model/sam3.pt \\
-      --cache-dir ./cache/LEVIR-CD_test
-"""
 from __future__ import annotations
 
 import argparse
@@ -33,14 +17,11 @@ from run_graph_cd import (
 
 THETAS = (0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8)
 
-
 def as_set(pairs):
     return set((int(i), int(j)) for i, j in pairs)
 
-
 def weight(S, pairs):
     return float(sum(S[i, j] for i, j in pairs))
-
 
 def main() -> None:
     ap = argparse.ArgumentParser()
@@ -111,7 +92,6 @@ def main() -> None:
         print(f"{t:>5.2f} {a['pairs']:>7} {a['S_g_h']:>7} {a['S_h_hd']:>8} "
               f"{a['P_g_h']:>7} {a['rows2']:>7} {a['cols2']:>7} {a['gap']:>8.4f}")
     print("\nS 上会改变结果的前提：行/列冲突数 > 0（否则可行边已是一组互不冲突的匹配，贪心即最优）")
-
 
 if __name__ == "__main__":
     main()

@@ -1,24 +1,3 @@
-"""
-run_param_sweep.py —— 单因素（OAT）参数扫描
-
-对每个模块的每个参数单独扫描（其余参数保持默认），在缓存的候选节点上评估，
-输出每个取值的 IoU / F1 / Precision / Recall。
-
-设计要点
-  1. 候选节点从 NodeCache 读取一次，后续所有配置复用，不重复跑 SAM 3；
-  2. 候选优化参数会改变节点集合，因此"候选类"参数每组取值都要重新 prepare；
-     匹配 / 结构校验 / 二阶项参数共用同一次 prepare 的结果；
-  3. 注意：dbscan_refine 会改写 node.outlier，所以不能同时保留多份 prepare 结果，
-     必须"准备一份 → 立刻评估完共享该候选配置的所有取值 → 再换下一份"。
-
-用法示例
-  python run_param_sweep.py --data-root /root/autodl-tmp/LEVIR-CD --mode test \\
-      --prompts building --sam3-ckpt ./sam3/model/sam3.pt \\
-      --cache-dir ./cache/LEVIR-CD_test --output-dir ./result/sweep_LEVIR_test
-
-  # 只扫某些模块：--modules candidate matching graph second
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -47,18 +26,12 @@ from run_graph_cd import (
     match_config_from_args,
 )
 
-# ═════════════════════════════════════════════════════════════════════════════
-# 指标
-# ═════════════════════════════════════════════════════════════════════════════
-
-
 def _metrics(tp: int, fp: int, fn: int) -> Dict[str, float]:
     iou = tp / (tp + fp + fn) if (tp + fp + fn) else 0.0
     f1 = 2 * tp / (2 * tp + fp + fn) if (2 * tp + fp + fn) else 0.0
     prec = tp / (tp + fp) if (tp + fp) else 0.0
     rec = tp / (tp + fn) if (tp + fn) else 0.0
     return {"IoU": iou, "F1": f1, "Precision": prec, "Recall": rec}
-
 
 def evaluate(pairs, pipeline, cand, match, graph, prepared=None) -> Dict[str, float]:
     tp = fp = fn = 0
@@ -75,7 +48,6 @@ def evaluate(pairs, pipeline, cand, match, graph, prepared=None) -> Dict[str, fl
         fn += int(np.count_nonzero(~pred & gt))
     return _metrics(tp, fp, fn)
 
-
 def prepare_all(pairs, pipeline, cand) -> List:
     out = []
     for p in pairs:
@@ -83,19 +55,8 @@ def prepare_all(pairs, pipeline, cand) -> List:
         out.append((groups, cinfo))
     return out
 
-
-# ═════════════════════════════════════════════════════════════════════════════
-# 扫描表
-# ═════════════════════════════════════════════════════════════════════════════
-
-
 def build_specs(m: MatchConfig, c: CandidateConfig, g: GraphCheckConfig):
-    """返回 [(module, param, values, kind, maker)]。
 
-    kind = "candidate"：取值改变候选集合，需要重新 prepare；
-    kind = "match"/"graph"：共用同一次 prepare 的结果。
-    maker(value) -> (cand, match, graph)
-    """
     C = lambda **kw: lambda v: (replace(c, **{kw["k"]: v}), m, g)
     M = lambda k: lambda v: (c, replace(m, **{k: v}), g)
     G = lambda k: lambda v: (c, m, replace(g, **{k: v}))
@@ -103,20 +64,20 @@ def build_specs(m: MatchConfig, c: CandidateConfig, g: GraphCheckConfig):
     def steps_maker(v):
         return c, m, with_steps(g, [] if "none" in v else v)
 
-    def alpha_maker(a):        # 保持 α+β+γ=1，且 β:γ = 0.25:0.5
+    def alpha_maker(a):
         rest = 1.0 - a
         return c, replace(m, feature_weight=a, position_weight=rest / 3.0, overlap_weight=rest * 2 / 3), g
 
-    def beta_maker(b):         # 保持 α:γ = 0.25:0.5
+    def beta_maker(b):
         rest = 1.0 - b
         return c, replace(m, position_weight=b, feature_weight=rest / 3.0, overlap_weight=rest * 2 / 3), g
 
-    def gamma_maker(gm):       # 保持 α:β = 1:1
+    def gamma_maker(gm):
         rest = 1.0 - gm
         return c, replace(m, overlap_weight=gm, feature_weight=rest / 2.0, position_weight=rest / 2.0), g
 
     specs = [
-        # ── 候选掩码优化 ────────────────────────────────────────────────
+
         ("candidate", "dedup", [True, False], "candidate", C(k="dedup")),
         ("candidate", "dbscan", [True, False], "candidate", C(k="dbscan")),
         ("candidate", "containment_thresh", [0.6, 0.7, 0.8, 0.9], "candidate", C(k="containment_thresh")),
@@ -128,7 +89,7 @@ def build_specs(m: MatchConfig, c: CandidateConfig, g: GraphCheckConfig):
         ("candidate", "outlier_aspect_ratio", [1.5, 2.0, 2.5, 3.0], "candidate", C(k="long_aspect_ratio")),
         ("candidate", "outlier_compact_ratio", [0.3, 0.5, 0.7], "candidate", C(k="low_compact_ratio")),
         ("candidate", "outlier_keep_score", [0.6, 0.7, 0.8, 0.9], "candidate", C(k="keep_score_thresh")),
-        # ── 三要素权重 / 动态权重 ────────────────────────────────────────
+
         ("matching", "feature_weight", [0.0, 0.1, 0.2, 0.25, 0.35, 0.5], "match", alpha_maker),
         ("matching", "position_weight", [0.0, 0.1, 0.2, 0.25, 0.35, 0.5], "match", beta_maker),
         ("matching", "overlap_weight", [0.2, 0.35, 0.5, 0.6, 0.75, 0.9], "match", gamma_maker),
@@ -136,14 +97,14 @@ def build_specs(m: MatchConfig, c: CandidateConfig, g: GraphCheckConfig):
         ("matching", "dynamic_delta", [0.0, 0.05, 0.1, 0.15, 0.2, 0.3], "match", M("dynamic_delta")),
         ("matching", "dynamic_area_scale", [2.0, 3.0, 4.0, 6.0, 8.0], "match", M("dynamic_area_scale")),
         ("matching", "dynamic_aspect_scale", [1.5, 2.0, 3.0, 4.0], "match", M("dynamic_aspect_scale")),
-        # ── 位置 / 重叠度 ───────────────────────────────────────────────
+
         ("matching", "position_norm", ["object", "diag"], "match", M("position_norm")),
         ("matching", "position_radius_factor", [0.5, 0.75, 1.0, 1.5, 2.0, 3.0], "match", M("position_radius_factor")),
         ("matching", "overlap_mode", ["conditional", "iou", "max"], "match", M("overlap_mode")),
         ("matching", "iou_upper", [0.5, 0.6, 0.7, 0.75, 0.8, 0.9], "match", M("iou_upper")),
         ("matching", "containment_lower", [0.7, 0.8, 0.85, 0.9, 0.95], "match", M("containment_lower")),
         ("matching", "area_ratio_lower", [0.0, 0.2, 0.3, 0.5, 0.7], "match", M("area_ratio_lower")),
-        # ── Sinkhorn / 匹配方法 / 阈值 ──────────────────────────────────
+
         ("matching", "matching", ["sinkhorn", "hungarian_dustbin", "greedy", "hungarian", "direct"], "match", M("matching")),
         ("matching", "temperature", [0.01, 0.02, 0.05, 0.1, 0.2, 0.5], "match", M("temperature")),
         ("matching", "sinkhorn_iters", [20, 50, 100, 200], "match", M("sinkhorn_iters")),
@@ -151,7 +112,7 @@ def build_specs(m: MatchConfig, c: CandidateConfig, g: GraphCheckConfig):
         ("matching", "dustbin_score", [0.3, 0.4, 0.45, 0.5, 0.55, 0.6, 0.7], "match", M("dustbin_score")),
         ("matching", "match_threshold", [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8], "match", M("match_threshold")),
         ("matching", "assignment", ["one_to_many", "greedy", "hungarian", "mutual"], "match", M("assignment")),
-        # ── 图结构一致性校验 ────────────────────────────────────────────
+
         ("graph", "graph_steps", [["none"], ["relax"], ["cover"], ["noise"], ["relax", "cover"],
                                   ["relax", "noise"], ["cover", "noise"], ["relax", "cover", "noise"]],
          "graph", steps_maker),
@@ -167,7 +128,7 @@ def build_specs(m: MatchConfig, c: CandidateConfig, g: GraphCheckConfig):
         ("graph", "noise_area_ratio", [0.0001, 0.0002, 0.0005, 0.001], "graph", G("noise_area_ratio")),
         ("graph", "noise_small_relative", [0.05, 0.1, 0.2, 0.3], "graph", G("noise_small_relative")),
         ("graph", "noise_score_thresh", [0.5, 0.6, 0.7, 0.8, 0.9], "graph", G("noise_score_thresh")),
-        # ── 二阶项（邻域相对位移一致性）─────────────────────────────────
+
         ("second", "second_order_weight", [0.0, 0.1, 0.2, 0.3, 0.5, 0.8], "match", M("second_order_weight")),
         ("second", "second_order_iters", [1, 2, 3, 5], "match", M("second_order_iters")),
         ("second", "second_order_scale", [0.5, 0.75, 1.0, 1.5, 2.0], "match", M("second_order_scale")),
@@ -176,20 +137,13 @@ def build_specs(m: MatchConfig, c: CandidateConfig, g: GraphCheckConfig):
         ("second", "second_order_adjacency_factor", [3.0, 4.0, 6.0, 8.0], "match", M("second_order_adjacency_factor")),
         ("second", "second_order_center", [True, False], "match", M("second_order_center")),
     ]
-    # 二阶项的前 6 个参数只有在 λ>0 时才有意义：扫描时以 λ=0.3 为底
-    return specs
 
+    return specs
 
 def _fmt(v) -> str:
     if isinstance(v, (list, tuple)):
         return "+".join(map(str, v))
     return str(v)
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# 主流程
-# ═════════════════════════════════════════════════════════════════════════════
-
 
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="单因素参数扫描（OAT）")
@@ -206,7 +160,6 @@ def parse_args(argv=None) -> argparse.Namespace:
                    help="扫描二阶项其余参数时的 λ 基准值")
     p.set_defaults(output_dir="./result/param_sweep", eval=True)
     return p.parse_args(argv)
-
 
 def main(argv=None) -> None:
     args = parse_args(argv)
@@ -252,7 +205,7 @@ def main(argv=None) -> None:
     specs = [s for s in build_specs(base_m, base_c, base_g) if s[0] in args.modules]
 
     rows = [{"module": "baseline", "param": "(default)", "value": "", **base_metrics}]
-    # ── 候选类参数：每个取值都重新 prepare ───────────────────────────────
+
     for module, param, values, kind, maker in specs:
         if kind != "candidate":
             continue
@@ -262,7 +215,6 @@ def main(argv=None) -> None:
             rows.append({"module": module, "param": param, "value": _fmt(v), **m})
             print(f"[cand] {param}={_fmt(v)}  IoU={m['IoU']:.4f}  F1={m['F1']:.4f}", flush=True)
 
-    # ── 匹配 / 结构校验 / 二阶项：共用同一份 prepare ─────────────────────
     prepared = prepare_all(pairs, pipeline, base_c)
     for module, param, values, kind, maker in specs:
         if kind == "candidate":
@@ -282,7 +234,6 @@ def main(argv=None) -> None:
             w.writerow({k: (round(r[k], 6) if isinstance(r.get(k), float) else r.get(k, ""))
                         for k in w.fieldnames})
 
-    # ── 每个参数的最优取值 ────────────────────────────────────────────────
     best: Dict[str, Dict] = {}
     for r in rows:
         if r["module"] == "baseline":
@@ -299,13 +250,11 @@ def main(argv=None) -> None:
     for k, v in best.items():
         print(f"  {k:42s} best={v['value']:>22s}  IoU={v['IoU']:.4f}", flush=True)
 
-
 def self_consistent(match: MatchConfig, param: str, args) -> MatchConfig:
-    """扫描二阶项其余参数时，若 λ 为 0（默认），临时抬到 --second-base，否则扫不出差异。"""
+
     if param.startswith("second_order_") and param != "second_order_weight" and match.second_order_weight <= 0:
         return replace(match, second_order_weight=float(args.second_base))
     return match
-
 
 if __name__ == "__main__":
     main()

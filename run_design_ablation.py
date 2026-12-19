@@ -1,14 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-run_design_ablation.py —— 设计级消融（9 种配置）+ 五个阈值参数的单因素敏感性
-
-数据：LEVIR-CD 测试集（conf 0.60）与 WHU-CD 测试集（conf 0.30），复用主结果缓存，不重新分割。
-约定：除“去掉虚拟节点”的两项需在测试集重选匹配阈值外，其余配置沿用主结果参数。
-输出：
-  <dir>/ablation.csv / ablation_table.md
-  <dir>/sensitivity.csv
-  <dir>/sensitivity.png（五个子图，横轴取值，纵轴 IoU，两个数据集各一条线，标出默认值）
-"""
 from __future__ import annotations
 
 import argparse
@@ -46,7 +35,6 @@ SENS = [
     ("dbscan_eps", "candidate", "dbscan_eps", [0.15, 0.2, 0.3, 0.45, 0.6], 0.3),
 ]
 
-
 def load_pairs(ds_name, args, base):
     spec = DATASETS[ds_name]
     ds = ChangeDetectionPairDataset(spec["root"], mode="test", return_binary=True, limit=args.limit)
@@ -70,10 +58,8 @@ def load_pairs(ds_name, args, base):
     print(f"[{ds_name}] {len(pairs)} 对已载入", flush=True)
     return pipeline, pairs
 
-
 def prepared_for(pairs, pipeline, cand, base_cand, base_prepared):
     return base_prepared if cand == base_cand else prepare_all(pairs, pipeline, cand)
-
 
 def run_ablation(pairs, pipeline, base_cand, base_match, base_graph):
     base_prepared = prepare_all(pairs, pipeline, base_cand)
@@ -113,7 +99,6 @@ def run_ablation(pairs, pipeline, base_cand, base_match, base_graph):
     add("no_dbscan", replace(base_cand, dbscan=False), base_match, base_graph)
     return rows
 
-
 def run_sensitivity(pairs, pipeline, base_cand, base_match, base_graph):
     base_prepared = prepare_all(pairs, pipeline, base_cand)
     out = []
@@ -131,7 +116,6 @@ def run_sensitivity(pairs, pipeline, base_cand, base_match, base_graph):
             out.append({"param": pname, "value": v, "IoU": m["IoU"], "F1": m["F1"]})
             print(f"  [sens] {pname}={v}  IoU={m['IoU']:.4f}", flush=True)
     return out
-
 
 def main() -> None:
     ap = argparse.ArgumentParser()
@@ -205,7 +189,6 @@ def main() -> None:
     fig.tight_layout()
     fig.savefig(os.path.join(args.output_dir, "sensitivity.png"), dpi=160)
     print(f"[完成] {args.output_dir}")
-
 
 if __name__ == "__main__":
     main()

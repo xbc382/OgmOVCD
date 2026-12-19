@@ -1,15 +1,3 @@
-"""
-verify_assignment.py —— 核查贪心 / 匈牙利 / 互为最优三种分配为什么会得到完全相同的结果
-
-对每对影像计算相似度 S 与 Sinkhorn 概率 P，然后：
-  ① 在 P 上分别用 greedy / hungarian / mutual 分配，比较匹配对集合；
-  ② 在 S 上分别用 greedy / hungarian（--matching 两条路径）比较；
-  ③ 统计每行 / 每列中 P ≥ θ 的元素个数，以及 P 的行和上限。
-
-预期解释：带虚拟节点的 Sinkhorn 输出 P 满足每行（每列）真实部分之和 ≤ 1。
-当 θ ≥ 0.5 时，一行里不可能同时有两个元素 ≥ θ（否则行和 > 1），
-因此可行边集里每行、每列至多一条边，贪心解唯一，必然等于匈牙利最优解。
-"""
 from __future__ import annotations
 
 import argparse
@@ -21,17 +9,15 @@ import numpy as np
 from core import (
     assign, assign_direct, match_probability, similarity_components, valid_pairs, combine_similarity,
 )
-from graph_check import GraphCheckConfig  # noqa: F401  (保持与主流程一致的导入路径)
+from graph_check import GraphCheckConfig
 from pipeline import GraphCDPipeline
 from run_graph_cd import (
     add_candidate_args, add_data_args, add_flow_args, add_graph_args, add_matching_args, add_sam3_args,
     build_dataset, candidate_config_from_args, graph_config_from_args, match_config_from_args,
 )
 
-
 def pair_sets(pairs) -> set:
     return set((int(i), int(j)) for i, j in pairs)
-
 
 def main() -> None:
     ap = argparse.ArgumentParser()
@@ -63,10 +49,10 @@ def main() -> None:
         "pairs": 0, "nodes": 0, "match_pairs": 0,
         "P_greedy_vs_hungarian_diff": 0, "P_greedy_vs_mutual_diff": 0,
         "S_greedy_vs_hungarian_diff": 0,
-        "rows_multi_ge_theta": 0, "cols_multi_ge_theta": 0,  # 一行/列里 ≥θ 的元素 ≥2 的次数
+        "rows_multi_ge_theta": 0, "cols_multi_ge_theta": 0,
         "max_entries_per_row": 0, "max_entries_per_col": 0,
         "max_row_sum_P": 0.0, "max_col_sum_P": 0.0,
-        # S 上“次优与最优很接近”的比例：解释为什么两种分配在 S 上也常常一致
+
         "rows_best_margin_lt_0.05": 0, "rows_with_two_ge_theta_S": 0,
     }
 
@@ -130,7 +116,6 @@ def main() -> None:
     print(f"   greedy ≠ hungarian 的影像对: {stats['S_greedy_vs_hungarian_diff']}")
     print(f"   一行中 S≥θ 的元素 ≥2 的行数: {stats['rows_with_two_ge_theta_S']}")
     print(f"   最优与次优差 < 0.05 的行数: {stats['rows_best_margin_lt_0.05']}")
-
 
 if __name__ == "__main__":
     main()

@@ -1,12 +1,3 @@
-"""
-summarize_perturb.py —— 把扰动实验 CSV 整理成表，并画四种扰动的相对下降总览图
-
-用法：
-  python summarize_perturb.py result/perturb_LEVIR
-输出：
-  <dir>/perturb_table.md（Markdown 主表）
-  <dir>/perturb_overview_drop.png（横轴扰动强度，纵轴完整方法 IoU 相对下降 %）
-"""
 from __future__ import annotations
 
 import argparse
@@ -24,7 +15,6 @@ TITLES_EN = {"drop": "Deletion (missed)", "split": "Splitting (over-seg.)",
              "merge": "Merging (under-seg.)", "erode": "Erosion (boundary)"}
 def fmt_level(kind: str, level: float) -> str:
     return f"r={int(level)}px" if kind == "erode" else f"{level * 100:.0f}%"
-
 
 def main() -> None:
     ap = argparse.ArgumentParser()
@@ -59,7 +49,6 @@ def main() -> None:
         fh.write(text + "\n")
     print(text)
 
-    # 相对下降总览
     plt.rcParams["axes.unicode_minus"] = False
     fig, ax = plt.subplots(figsize=(6.4, 4.2))
     for k in kinds:
@@ -75,7 +64,6 @@ def main() -> None:
     fig.tight_layout()
     fig.savefig(os.path.join(args.dir, "perturb_overview_drop.png"), dpi=160)
     print(f"[写入] {os.path.join(args.dir, 'perturb_overview_drop.png')}")
-
 
 if __name__ == "__main__":
     main()

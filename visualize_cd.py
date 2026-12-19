@@ -1,27 +1,3 @@
-"""
-visualize_cd.py —— 可视化输出（run_graph_cd.py --visualize 时调用，也可单独运行，参数与 run_graph_cd.py 完全相同）
-
-与评估使用同一条代码路径（GraphCDPipeline.infer_pair_details），保证可视化与指标一致。
-输出（<output-dir>/）：
-  CD/<name>.png                      二值变化图（最终判为变化的未匹配对象掩码并集）
-  sam/<prompt>/<stem>_A|B.png        各提示词的候选掩码轮廓（候选掩码优化之后）
-  sam/<stem>_A|B.png                 全部提示词叠加
-  candidates/<stem>_rejected.png     被候选掩码优化剔除的候选（去重 / DBSCAN，洋红色）
-  important/<stem>/k.png             第 k 对匹配对象的左右对照
-  important/<stem>/overall.png       全部匹配连线
-  important/<stem>/states.png        逐节点最终状态（见下方配色）
-  important/<stem>/match_matrix.txt  P、S 及各分量、逐节点状态
-
-状态配色：
-  匹配成功 蓝 | relax 恢复 绿 | 被合并/拆分覆盖 青 | 结构变化（保留变化）红 | 孤立小目标 灰
-  候选优化剔除 洋红
-
-示例
-  python run_graph_cd.py --data-root /root/autodl-tmp/LEVIR-CD --mode test --prompts building \\
-      --sam3-ckpt /root/autodl-tmp/sam3_graph/sam3/model/sam3.pt --cache-dir ./cache/LEVIR-CD_test \\
-      --output-dir ./result/LEVIR-CD_vis --eval --visualize --limit 20
-"""
-
 from __future__ import annotations
 
 import os
@@ -30,7 +6,6 @@ from typing import Dict, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
-# 提示词 → 轮廓颜色（BGR）；未列出的提示词使用 DEFAULT_COLOR
 CLASS_COLORS_BGR: Dict[str, Tuple[int, int, int]] = {
     "water": (255, 80, 40),
     "ground": (80, 128, 128),
@@ -41,29 +16,26 @@ CLASS_COLORS_BGR: Dict[str, Tuple[int, int, int]] = {
 }
 DEFAULT_COLOR = (0, 255, 255)
 STATE_COLORS: Dict[str, Tuple[int, int, int]] = {
-    "matched": (255, 128, 0),    # 蓝：匹配成功
-    "recovered": (0, 200, 0),    # 绿：放宽阈值恢复为未变化
-    "covered": (200, 200, 0),    # 青：被另一时相同类对象覆盖
-    "changed": (0, 0, 255),      # 红：结构变化（保留变化）
-    "noise": (150, 150, 150),    # 灰：孤立小目标 / 低可信候选
+    "matched": (255, 128, 0),
+    "recovered": (0, 200, 0),
+    "covered": (200, 200, 0),
+    "changed": (0, 0, 255),
+    "noise": (150, 150, 150),
 }
-REJECTED_COLOR = (255, 0, 255)   # 洋红：候选优化剔除
+REJECTED_COLOR = (255, 0, 255)
 
 CONTOUR_THICKNESS = 2
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 FONT_SCALE = 0.5
 FONT_THICKNESS = 1
 
-
 def color_of(label: str) -> Tuple[int, int, int]:
     return CLASS_COLORS_BGR.get(label, DEFAULT_COLOR)
-
 
 def to_bgr(img: np.ndarray) -> np.ndarray:
     if img.ndim == 2:
         return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
     return img[:, :, :3][:, :, ::-1].copy()
-
 
 def draw_mask_contour(img: np.ndarray, mask: np.ndarray, text: Optional[str], color_bgr: Tuple[int, int, int]) -> np.ndarray:
     vis = img.copy()
@@ -78,7 +50,6 @@ def draw_mask_contour(img: np.ndarray, mask: np.ndarray, text: Optional[str], co
         cv2.rectangle(vis, (tx - 2, ty - th - 2), (tx + tw + 2, ty + 2), (0, 0, 0), -1)
         cv2.putText(vis, text, (tx, ty), FONT, FONT_SCALE, color_bgr, FONT_THICKNESS, cv2.LINE_AA)
     return vis
-
 
 def save_sam_results(img_bgr: np.ndarray, nodes: Sequence, prompts: Sequence[str], img_name: str, suffix: str, sam_dir: str) -> None:
     stem = os.path.splitext(img_name)[0]
@@ -95,7 +66,6 @@ def save_sam_results(img_bgr: np.ndarray, nodes: Sequence, prompts: Sequence[str
         cv2.imwrite(os.path.join(cls_dir, f"{stem}_{suffix}.png"), vis)
     cv2.imwrite(os.path.join(sam_dir, f"{stem}_{suffix}.png"), combined)
 
-
 def save_rejected(img_bgr: np.ndarray, rejected: Sequence, img_name: str, out_dir: str) -> None:
     if not rejected:
         return
@@ -105,14 +75,12 @@ def save_rejected(img_bgr: np.ndarray, rejected: Sequence, img_name: str, out_di
         vis = draw_mask_contour(vis, node.mask, f"removed {node.score:.2f}", REJECTED_COLOR)
     cv2.imwrite(os.path.join(out_dir, f"{os.path.splitext(img_name)[0]}_rejected.png"), vis)
 
-
 def _write_matrix(f, title: str, mat: np.ndarray, nodes_a: Sequence, nodes_b: Sequence, fmt: str = "{:.4f}") -> None:
     f.write(f"# {title}\n")
     f.write("\t".join(["A\\B"] + [f"B{j}({n.label})" for j, n in enumerate(nodes_b)]) + "\n")
     for i, n in enumerate(nodes_a):
         f.write("\t".join([f"A{i}({n.label})"] + [fmt.format(mat[i, j]) for j in range(len(nodes_b))]) + "\n")
     f.write("\n")
-
 
 def save_important_results(img_a_bgr: np.ndarray, img_b_bgr: np.ndarray, out, img_name: str, important_dir: str) -> None:
     nodes_a, nodes_b, r = out.nodes_a, out.nodes_b, out.result
@@ -165,7 +133,6 @@ def save_important_results(img_a_bgr: np.ndarray, img_b_bgr: np.ndarray, out, im
         cv2.arrowedLine(canvas, pa, pb, color_of(nodes_a[i].label), 2, tipLength=0.03, line_type=cv2.LINE_AA)
     cv2.imwrite(os.path.join(pair_dir, "overall.png"), canvas)
 
-    # 逐节点最终状态（区分 matched / recovered / covered / changed / noise）
     sa, sb = _panel(img_a_bgr, wa), _panel(img_b_bgr, wb)
     for i, node in enumerate(nodes_a):
         sa = draw_mask_contour(sa, node.mask, str(r.state_a[i]), STATE_COLORS.get(str(r.state_a[i]), DEFAULT_COLOR))
@@ -176,9 +143,8 @@ def save_important_results(img_a_bgr: np.ndarray, img_b_bgr: np.ndarray, out, im
         np.concatenate([sa, np.zeros((h, gap, 3), np.uint8), sb], axis=1),
     )
 
-
 def run_visualization(args) -> None:
-    """args 为 run_graph_cd.parse_args() 的结果。"""
+
     from run_graph_cd import build_dataset, build_pipeline, save_run_config
     from utils_eval import Evaluator, Pixel_evaluation, binary_metrics
 
@@ -222,7 +188,6 @@ def run_visualization(args) -> None:
         extra["metrics"] = binary_metrics(evaluator)
     save_run_config(args, args.output_dir, extra)
     print(f"\n[visualize_cd] 完成\n  CD         -> {cd_dir}\n  SAM masks  -> {sam_dir}\n  Candidates -> {cand_dir}\n  Matches    -> {important_dir}")
-
 
 if __name__ == "__main__":
     from run_graph_cd import parse_args

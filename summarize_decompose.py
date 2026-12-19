@@ -1,9 +1,3 @@
-"""
-summarize_decompose.py —— 把 decompose_errors.py 的输出整理成主表 / 分层表 / 孤立性表
-
-用法：
-  python summarize_decompose.py result/decompose LEVIR WHU
-"""
 from __future__ import annotations
 
 import argparse
@@ -13,11 +7,9 @@ import os
 CATS = ["① 基础模型未检出", "② 候选优化剔除", "③a 改扩建/局部拆除",
         "③b 其他匹配为未变化", "④ 结构校验恢复", "⑤ 正确检出"]
 
-
 def load(path):
     with open(path, encoding="utf-8") as f:
         return list(csv.DictReader(f))
-
 
 def main() -> None:
     ap = argparse.ArgumentParser()
@@ -68,7 +60,6 @@ def main() -> None:
         for r in iso[d]:
             print(f"| {d} | {'完整' if r['graph'] == 'on' else '关结构校验'} | "
                   f"{r['group']} | {r['instances']} | {r['recalled']} | {float(r['recall']):.4f} |")
-
 
 if __name__ == "__main__":
     main()

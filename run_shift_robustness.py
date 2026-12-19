@@ -1,55 +1,3 @@
-"""
-run_shift_robustness.py —— T2 时相整体配准偏移的鲁棒性测试（审稿意见 10）
-
-═══════════════════════════════════════════════════════════════════════════════
-做法
-═══════════════════════════════════════════════════════════════════════════════
-对后一时相（T2）施加整体平移 (dx, dy)，前一时相与标签不变，比较各方法的指标随偏移量的下降。
-
---shift-target masks（默认，快，不需要 GPU）
-    平移缓存中的 T2 候选掩码并重算质心与面积（特征、置信度、提示词不变），不重跑 SAM 3。
-    只考察“候选掩码优化 + 匹配 + 结构校验”对配准误差的敏感性，
-    相当于假设 SAM 3 在偏移后的影像上得到完全相同的分割。
---shift-target image（完整流程，需要 GPU）
-    平移 T2 影像后重新运行 SAM 3；每个 (dx, dy) 的 T2 候选单独缓存在
-    <cache-dir>/shift_dx{dx}_dy{dy}/，T1 候选复用 <cache-dir>。
-    耗时约为一次完整推理的 (偏移量个数 × 方向数) 倍。
-平移后移出画面的部分丢弃，移入的空白区域填 0（两种模式一致）。
-
-评估区域：去掉影像四周宽度为 max(偏移量) 的边框，所有偏移量使用同一区域，指标可直接比较；
-    标签保持 T1 坐标（与真实场景一致：标签按参考影像标注）。因此 T2 一侧的新增目标本身
-    会与标签错开 dx、dy，这部分误差对所有方法相同，比较的是各方法相对于 0 偏移的下降幅度。
-方向 --directions：
-    axis4（默认）  +x、−x、+y、−y 四个方向，指标为四个方向的像素累计
-    diag4          四个对角方向（每个分量都平移 s，欧氏距离为 s·√2）
-    x / y / diag   单一方向（+x / +y / 右下）
-偏移量 --shifts：每个分量的像素数（默认 0 1 2 3 4 6 8）。
-
-对比方法 --variants（默认 full static diag nograph baseline）：
-    full      完整方法（当前命令行参数）
-    static    固定权重（关闭动态权重）
-    diag      位置相似度按影像对角线归一化（原稿式(3)）
-    iou       重叠度只用 IoU
-    nograph   关闭图结构一致性校验
-    nocand    关闭候选掩码优化（去重 + DBSCAN）
-    baseline  IoU 直接比较的 Baseline（run_iou_cd.py 的规则；--baseline-rule、--iou-same-threshold）
-
-═══════════════════════════════════════════════════════════════════════════════
-输出（<output-dir>/）
-═══════════════════════════════════════════════════════════════════════════════
-    shift_results.csv     每个 (方法, 偏移量) 的 IoU / F1 / Precision / Recall，及相对 0 偏移的下降
-    iou_vs_shift.png      x = 偏移量 (px)，y = IoU，每个方法一条线
-    f1_vs_shift.png
-    run_config.json
-
-示例（LEVIR-CD 测试集，与正式实验共用缓存）
-  python run_shift_robustness.py --data-root /root/autodl-tmp/LEVIR-CD --mode test --prompts building \\
-      --sam3-ckpt /root/autodl-tmp/sam3_graph/sam3/model/sam3.pt --cache-dir ./cache/LEVIR-CD_test \\
-      --output-dir ./result/shift_LEVIR --eval
-  # 完整流程（重新跑 SAM 3），建议先少量样本、少量偏移试跑
-  ... --shift-target image --shifts 0 2 4 8 --directions x --limit 20
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -98,7 +46,6 @@ VARIANT_LABELS = {
     "second": "2nd-order (neighbour shift)",
 }
 
-
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="T2 配准偏移鲁棒性测试（审稿意见 10）",
@@ -125,14 +72,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.set_defaults(output_dir="./result/shift_robustness", eval=True)
     return p.parse_args(argv)
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 平移
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 def shift_array(arr: np.ndarray, dx: int, dy: int) -> np.ndarray:
-    """整体平移（dx 向右、dy 向下为正），移出部分丢弃，移入部分填 0。"""
+
     if dx == 0 and dy == 0:
         return arr
     h, w = arr.shape[:2]
@@ -143,9 +84,8 @@ def shift_array(arr: np.ndarray, dx: int, dy: int) -> np.ndarray:
         arr[max(-dy, 0): h - max(dy, 0), max(-dx, 0): w - max(dx, 0)]
     return out
 
-
 def shift_node(node: Node, dx: int, dy: int) -> Optional[Node]:
-    """平移一个候选：新建 Node（不继承几何缓存与 outlier 标记），掩码移出画面则返回 None。"""
+
     mask = shift_array(node.mask, dx, dy)
     ys, xs = np.nonzero(mask)
     if xs.size == 0:
@@ -153,14 +93,8 @@ def shift_node(node: Node, dx: int, dy: int) -> Optional[Node]:
     return Node(node.node_id, node.time, node.label, mask, node.score,
                 (float(xs.mean()), float(ys.mean())), int(xs.size), node.feat)
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 方法
-# ─────────────────────────────────────────────────────────────────────────────
-
-
 def build_variants(names: Sequence[str], pipeline, second_weight: float = 0.3) -> Dict[str, Dict]:
-    """每个方法的 (候选优化配置, 匹配配置, 结构校验配置)；baseline 单独处理。"""
+
     m, c, g = pipeline.match_cfg, pipeline.candidate_cfg, pipeline.graph_cfg
     table = {
         "full": (c, m, g),
@@ -180,17 +114,11 @@ def build_variants(names: Sequence[str], pipeline, second_weight: float = 0.3) -
             out[name] = {"baseline": False, "cand": cand, "match": match, "graph": graph}
     return out
 
-
 def _cand_key(cfg: CandidateConfig) -> Tuple:
     return tuple(sorted(cfg.to_dict().items()))
 
-
 def run_variants(pipeline, variants, nodes_a, nodes_b, shape, args) -> Dict[str, np.ndarray]:
-    """在一组 (T1, 已平移的 T2) 候选上运行全部方法，返回各方法的变化图。
 
-    候选掩码优化会在节点上写入 outlier 标记（动态权重依赖它），因此按候选优化配置分组：
-    每组先做一次候选优化，紧接着运行该组的全部方法，再处理下一组。
-    """
     out: Dict[str, np.ndarray] = {}
     by_cand: Dict[Tuple, List[str]] = {}
     for name, v in variants.items():
@@ -211,12 +139,6 @@ def run_variants(pipeline, variants, nodes_a, nodes_b, shape, args) -> Dict[str,
             res = pipeline.match_prepared(groups, shape, v["match"], v["graph"], cinfo.stats)
             out[name] = res.change_map
     return out
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 主流程
-# ─────────────────────────────────────────────────────────────────────────────
-
 
 def main(argv=None) -> None:
     args = parse_args(argv)
@@ -248,7 +170,7 @@ def main(argv=None) -> None:
         crop = (slice(margin, h - margin), slice(margin, w - margin))
         gt_c = gt[crop].astype(int)
         nodes_a, nodes_b = pipeline.get_raw_nodes(img_a, img_b, name=name)
-        pipeline._neighbors.clear()  # 邻接缓存只在同一对影像内复用，避免内存随偏移数增长
+        pipeline._neighbors.clear()
         for s in shifts:
             for ux, uy in ([(0, 0)] if s == 0 else directions):
                 dx, dy = ux * s, uy * s
@@ -272,7 +194,6 @@ def main(argv=None) -> None:
         if (idx + 1) % 10 == 0 or idx + 1 == len(dataset):
             print(f"  进度 {idx + 1}/{len(dataset)}")
 
-    # ── 汇总 ──
     rows = []
     metrics = {k: binary_metrics(ev) for k, ev in evaluators.items()}
     for v in variants:
@@ -309,7 +230,6 @@ def main(argv=None) -> None:
         line = " ".join(f"{s}px:{(metrics[(v, s)].get('IoU') or 0) * 100:.2f}" for s in shifts)
         print(f"  {v:9s} IoU(%) {line}")
     print(f"[完成] 结果写入 {args.output_dir}")
-
 
 if __name__ == "__main__":
     main()

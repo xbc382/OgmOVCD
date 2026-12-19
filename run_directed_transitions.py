@@ -1,35 +1,3 @@
-"""
-run_directed_transitions.py —— SECOND 上有方向、带类别的变化转换评估
-
-思路
-----
-逐类运行完整方法（滑窗 + 3 同义词 + 全部模块），取每一类在两期的
-“未匹配/判为变化”节点掩码：
-    dis_A[c]  = 前一期中被判为消失的 c 类对象掩码并集
-    app_B[c]  = 后一期中被判为新增的 c 类对象掩码并集
-背景视为“未被任何类覆盖的区域”，故
-    dis_A[背景] = 全图 − 前一期所有对象掩码并集，app_B[背景] 同理。
-
-对每个转换 (A, B)（A≠B）比较三种预测：
-    双侧  : dis_A[A] ∩ app_B[B]
-    单侧A : dis_A[A]
-    单侧B : app_B[B]
-
-真值：label1 中为 A 且 label2 中为 B 的像素。
-
-输出
-----
-  transitions.csv   每个 (A,B) 的真值像素、实例数、三种变体的 IoU/F1
-  instances.csv     每个真值转换实例的像素数、被 A/B/双侧覆盖的比例与命中标记
-  per_class.csv     各类“消失∪新增”逐类二值评估（与表 3 对照）
-  matrix_two.csv    7×7 转换矩阵（格内为双侧 IoU）
-
-用法
-----
-  python run_directed_transitions.py --mode test \
-      --sam3-ckpt ./sam3/model/sam3.pt --window-size 512 --window-stride 384 \
-      --output-dir ./result/directed_SECOND
-"""
 from __future__ import annotations
 
 import argparse
@@ -46,7 +14,6 @@ from run_graph_cd import (
     candidate_config_from_args, graph_config_from_args, match_config_from_args,
 )
 
-# 类别 -> (三个同义词提示词, 最优置信度, 缓存子目录, 语义索引)
 CLASS_SPEC = {
     "water":          (["water", "lake", "river"],                0.40, "cache_conf_SECOND_water/c0.40",          1),
     "surface":        (["ground", "bare soil", "pavement"],       0.40, "cache_conf_SECOND_surface/c0.40",        2),
@@ -58,7 +25,6 @@ CLASS_SPEC = {
 SHORT = {0: "background", 1: "water", 2: "surface", 3: "low_vegetation",
          4: "tree", 5: "building", 6: "play_ground"}
 
-
 def union_masks(nodes, flags, shape) -> np.ndarray:
     m = np.zeros(shape, dtype=bool)
     for n, f in zip(nodes, flags):
@@ -66,12 +32,10 @@ def union_masks(nodes, flags, shape) -> np.ndarray:
             m |= n.mask.astype(bool)
     return m
 
-
 def add_counts(acc: dict, pred: np.ndarray, gt: np.ndarray) -> None:
     acc["tp"] += int(np.count_nonzero(pred & gt))
     acc["fp"] += int(np.count_nonzero(pred & ~gt))
     acc["fn"] += int(np.count_nonzero(~pred & gt))
-
 
 def metrics(acc: dict) -> dict:
     tp, fp, fn = acc["tp"], acc["fp"], acc["fn"]
@@ -80,7 +44,6 @@ def metrics(acc: dict) -> dict:
     p = tp / (tp + fp) if (tp + fp) else 0.0
     r = tp / (tp + fn) if (tp + fn) else 0.0
     return {"IoU": iou, "F1": f1, "Precision": p, "Recall": r}
-
 
 def main() -> None:
     ap = argparse.ArgumentParser()
@@ -149,7 +112,7 @@ def main() -> None:
                 all_a |= n.mask.astype(bool)
             for n in out.nodes_b:
                 all_b |= n.mask.astype(bool)
-            # 逐类二值评估：消失∪新增 vs 该类 XOR 真值
+
             gt_c = (sem_a == cidx) ^ (sem_b == cidx)
             pred_c = dis[cidx] | app[cidx]
             add_counts(per_cls[cidx], pred_c, gt_c)
@@ -239,7 +202,6 @@ def main() -> None:
     total_inst = sum(hit.values())
     print(f"\n[实例命中] 共 {total_inst} 个真值转换实例: {hit}", flush=True)
     print(f"[输出] {args.output_dir}/transitions.csv, instances.csv, per_class.csv, matrix_two.csv", flush=True)
-
 
 if __name__ == "__main__":
     main()

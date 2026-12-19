@@ -1,33 +1,3 @@
-"""
-run_ablation_group1.py —— 参数敏感性分析（论文图4）：温度 τ × 匹配阈值 θ（× 虚拟节点得分 z）
-
-审稿意见 14：超参数不能在测试集上选取。因此本脚本默认 --mode val：
-在验证集上扫描参数，选出最优组合后，固定用于所有测试集（run_graph_cd.py --mode test）。
-
-设计要点
-  1. 候选节点（SAM 3 推理，最耗时）每对影像只算一次，并缓存到 --cache-dir
-     （未指定时为 <output-dir>/node_cache）；重跑或换参数直接复用。
-  2. 候选掩码优化（去重 + DBSCAN）与对象图邻接关系只与节点有关，每对影像只算一次；
-  3. 相似度矩阵 S 与 τ、z、θ 无关，每组也只算一次；每个 (z, τ) 只做一次 Sinkhorn，各 θ 复用同一个 P。
-  4. 图结构一致性校验使用主流程的同一实现（graph_check.py），因此扫描得到的指标与正式实验一致。
-  5. 输出（<output-dir>/）：
-       sensitivity_results.csv           全部 (z, τ, θ) 的 IoU / F1 / Precision / Recall
-       iou_vs_threshold[_z*].png         x=θ, y=IoU, 每个 τ 一条折线（论文图4样式）
-       f1_grid[_z*].png / .csv           行=τ, 列=θ 的 F1 网格
-       best_params.json                  按 --select-metric 选出的最优组合与对应命令行参数
-       run_config.json                   本次扫描的完整参数
-
-参数修改方式
-  - 扫描网格：--temperatures / --thresholds / --dustbin-scores（空格分隔的数列）
-  - 选优指标：--select-metric iou | f1
-  - 其余参数（权重、改进重叠度、分配方式、候选掩码优化、图结构一致性校验、SAM 3、提示词等）
-    与 run_graph_cd.py 同名同义（说明见该文件头部），扫描过程中保持固定。
-
-示例（LEVIR-CD 验证集）
-  python run_ablation_group1.py --data-root /root/autodl-tmp/LEVIR-CD --mode val --prompts building \\
-      --sam3-ckpt /root/autodl-tmp/sam3_graph/sam3/model/sam3.pt --output-dir ./result/sensitivity_LEVIR_val
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -39,7 +9,7 @@ from dataclasses import replace
 import matplotlib
 import numpy as np
 
-matplotlib.use("Agg")  # 无显示环境也能出图
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from core import change_map_from_result, compute_similarity, match_probability, result_from_probability, valid_pairs
@@ -60,7 +30,6 @@ from run_graph_cd import (
 )
 from utils_eval import Evaluator, binary_metrics
 
-
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="参数敏感性分析：τ × θ（× z），默认在验证集上进行",
@@ -79,7 +48,6 @@ def parse_args() -> argparse.Namespace:
     g.add_argument("--select-metric", choices=["iou", "f1"], default="iou")
     p.set_defaults(mode="val", output_dir="./result/sensitivity", eval=True)
     return p.parse_args()
-
 
 def plot_lines(thresholds, temperatures, matrix, ylabel: str, title: str, out_path: str) -> None:
     plt.figure(figsize=(7.5, 5.0))
@@ -107,7 +75,6 @@ def plot_lines(thresholds, temperatures, matrix, ylabel: str, title: str, out_pa
     plt.savefig(out_path, dpi=300)
     plt.close()
 
-
 def plot_grid(thresholds, temperatures, mat, label: str, out_png: str, out_csv: str) -> None:
     with open(out_csv, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -122,7 +89,7 @@ def plot_grid(thresholds, temperatures, mat, label: str, out_png: str, out_csv: 
     ax.set_yticklabels([f"{t:g}" for t in temperatures])
     ax.set_xlabel("Match threshold θ", fontsize=12)
     ax.set_ylabel("Sinkhorn temperature τ", fontsize=12)
-    if not np.isfinite(mat).any():  # 该参数组合下没有预测出任何变化像素，F1 全为 nan
+    if not np.isfinite(mat).any():
         mat = np.nan_to_num(mat, nan=0.0)
     bi, bj = np.unravel_index(np.nanargmax(mat), mat.shape)
     vmax = np.nanmax(mat)
@@ -136,7 +103,6 @@ def plot_grid(thresholds, temperatures, mat, label: str, out_png: str, out_csv: 
     plt.tight_layout()
     plt.savefig(out_png, dpi=300)
     plt.close()
-
 
 def main() -> None:
     args = parse_args()
@@ -168,7 +134,7 @@ def main() -> None:
         img_a, img_b, gt = dataset[idx]
         shape = img_a.shape[:2]
         nodes_a_raw, nodes_b_raw = pipeline.get_raw_nodes(img_a, img_b, name=name)
-        # 候选掩码优化 + 对象图邻接：只与节点有关，每对影像只做一次
+
         groups_raw, _ = pipeline.prepare(nodes_a_raw, nodes_b_raw, shape)
         prepared = []
         for _, na, nb in groups_raw:
@@ -229,7 +195,6 @@ def main() -> None:
     save_run_config(args, args.output_dir, {"best": best_record})
     print(f"[最优] {key}={best[key]:.4f} @ {best_record['command_args']}")
     print("       请把上述参数固定后用 run_graph_cd.py 在测试集上运行。")
-
 
 if __name__ == "__main__":
     main()

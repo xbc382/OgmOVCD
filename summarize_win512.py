@@ -1,10 +1,3 @@
-"""
-summarize_win512.py —— 汇总 512 滑窗配置下的 OAT 扫描（可处理按模块拆分的多个 CSV）
-
-用法：
-  python summarize_win512.py result/sweep_win512_WHU/param_sweep.csv \
-      result/sweep_win512_LEVIR_candidate/param_sweep.csv ...
-"""
 from __future__ import annotations
 
 import argparse
@@ -13,11 +6,9 @@ import json
 import os
 from collections import defaultdict
 
-
 def load(path):
     with open(path, encoding="utf-8") as f:
         return list(csv.DictReader(f))
-
 
 def main():
     ap = argparse.ArgumentParser()
@@ -43,7 +34,7 @@ def main():
     out = []
     for key, rs in groups.items():
         b = max(rs, key=lambda r: float(r["IoU"]))
-        # 默认取值：与 (default) 行同 IoU 的那个取值
+
         d = min(rs, key=lambda r: abs(float(r["IoU"]) - base))
         out.append((float(b["IoU"]) - base, key, d["value"], b["value"], float(b["IoU"]), len(rs)))
     for delta, key, dv, bv, biou, n in sorted(out, reverse=True):
@@ -61,7 +52,6 @@ def main():
         with open(args.json_out, "w", encoding="utf-8") as f:
             json.dump({"baseline_IoU": base, "best": best}, f, ensure_ascii=False, indent=2)
         print(f"[写入] {args.json_out}")
-
 
 if __name__ == "__main__":
     main()

@@ -15,9 +15,7 @@ import numpy as np
 
 FLOWS = ("aggregated", "per_class")
 
-
 class Sam3Segmenter:
-    """SAM 3 segmentation wrapper (placeholder)."""
 
     def __init__(self, *args, **kwargs):
         raise NotImplementedError(
@@ -25,9 +23,7 @@ class Sam3Segmenter:
             "it will be released after the paper is accepted."
         )
 
-
 class NodeCache:
-    """Candidate-node disk cache (placeholder)."""
 
     def __init__(self, *args, **kwargs):
         raise NotImplementedError(
@@ -35,10 +31,7 @@ class NodeCache:
             "it will be released after the paper is accepted."
         )
 
-
 class GraphCDPipeline:
-    """End-to-end pipeline: SAM 3 candidates -> candidate optimization ->
-    cross-temporal matching -> graph consistency check -> change map (placeholder)."""
 
     def __init__(
         self,
@@ -64,20 +57,17 @@ class GraphCDPipeline:
             "it will be released after the paper is accepted."
         )
 
-
 def relax_similarity_floor(match_cfg):
-    """Similarity floor used when relaxing the matching threshold."""
+
     return (match_cfg.dustbin_score
             if match_cfg.matching in ("sinkhorn", "hungarian_dustbin")
             else match_cfg.match_threshold)
-
 
 def build_match_groups(*args, **kwargs):
     raise NotImplementedError(
         "build_match_groups: implementation withheld for anonymous review; "
         "it will be released after the paper is accepted."
     )
-
 
 def semantic_maps(*args, **kwargs):
     raise NotImplementedError(

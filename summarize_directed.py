@@ -1,10 +1,3 @@
-"""
-summarize_directed.py —— 把 run_directed_transitions.py 的输出整理成论文用表
-
-用法：
-  python summarize_directed.py result/directed_SECOND
-输出：主表（样本量过滤 + “其他”合并）、7×7 双侧 IoU 矩阵、命中率表、逐类二值对照。
-"""
 from __future__ import annotations
 
 import argparse
@@ -13,20 +6,17 @@ import os
 from collections import Counter
 
 CLASSES = ["background", "water", "surface", "low_vegetation", "tree", "building", "play_ground"]
-# 表 3 的逐类 IoU（置信度敏感性实验中各类最优，见 §7.5）
+
 REF_PER_CLASS = {"water": 0.2171, "surface": 0.2463, "low_vegetation": 0.2371,
                  "tree": 0.1354, "building": 0.3375, "play_ground": 0.0838}
 
-
 def f(x: str) -> float:
     return float(x) if x not in ("", None) else 0.0
-
 
 def m_from(tp, fp, fn):
     iou = tp / (tp + fp + fn) if (tp + fp + fn) else 0.0
     f1 = 2 * tp / (2 * tp + fp + fn) if (2 * tp + fp + fn) else 0.0
     return iou, f1
-
 
 def main() -> None:
     ap = argparse.ArgumentParser()
@@ -72,7 +62,6 @@ def main() -> None:
         print(f"| 其他（{len(other_rows)} 类，合计） | {px:,} | {ins} | "
               f"{i2:.4f} | {ia:.4f} | {f2:.4f} | {fa:.4f} | {ib:.4f} |")
 
-    # 7×7 双侧 IoU 矩阵
     print("\n## 7×7 转换矩阵（双侧 IoU）\n")
     print("| A \\ B | " + " | ".join(CLASSES) + " |")
     print("|---|" + "---|" * len(CLASSES))
@@ -87,7 +76,6 @@ def main() -> None:
                 cells.append(f"{float(r['IoU_two']):.4f}" if r and int(r["gt_px"]) > 0 else "")
         print(f"| **{a}** | " + " | ".join(cells) + " |")
 
-    # 命中率
     print("\n## 双侧命中率（实例覆盖 ≥ 50%）\n")
     with open(os.path.join(args.dir, "instances.csv"), encoding="utf-8") as fh:
         inst = list(csv.DictReader(fh))
@@ -101,7 +89,6 @@ def main() -> None:
               f"| {name} | 0 | — |")
     print(f"| 合计 | {total} | 1.0000 |")
 
-    # 逐类二值对照
     print("\n## 逐类二值评估（消失 ∪ 新增）与表 3 对照\n")
     print("| 类别 | 真值像素 | IoU | 表 3 IoU | Δ | F1 | Precision | Recall |")
     print("|---|---|---|---|---|---|---|---|")
@@ -111,7 +98,6 @@ def main() -> None:
             print(f"| {r['class']} | {int(r['gt_px']):,} | {f(r['IoU']):.4f} | {ref:.4f} | "
                   f"{f(r['IoU']) - ref:+.4f} | {f(r['F1']):.4f} | "
                   f"{f(r['Precision']):.4f} | {f(r['Recall']):.4f} |")
-
 
 if __name__ == "__main__":
     main()

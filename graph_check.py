@@ -15,10 +15,8 @@ from models import Node
 
 GRAPH_STEPS = ("relax", "cover", "noise")
 
-
 @dataclass
 class GraphCheckConfig:
-    """Hyper-parameters of the graph-structure consistency check (defaults)."""
 
     relax: bool = True
     cover: bool = True
@@ -52,21 +50,18 @@ class GraphCheckConfig:
     def to_dict(self) -> Dict:
         return asdict(self)
 
-
 def with_steps(cfg: GraphCheckConfig, steps: Sequence[str]) -> GraphCheckConfig:
-    """Return a copy of cfg with only the given steps enabled (for ablations)."""
+
     unknown = [s for s in steps if s not in GRAPH_STEPS]
     if unknown:
         raise ValueError(f"unknown graph check step(s): {unknown}")
     return GraphCheckConfig(**{**cfg.to_dict(), **{s: (s in steps) for s in GRAPH_STEPS}})
-
 
 def build_adjacency(*args, **kwargs):
     raise NotImplementedError(
         "build_adjacency: implementation withheld for anonymous review; "
         "it will be released after the paper is accepted."
     )
-
 
 def graph_structure_check(*args, **kwargs):
     raise NotImplementedError(

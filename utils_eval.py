@@ -1,15 +1,8 @@
-"""Pixel-level evaluation utilities for binary/semantic change detection.
-
-所有指标都基于在整个测试集上累计的混淆矩阵计算（而非逐图平均），与论文式(14)-(17)一致。
-"""
-
 from typing import Dict, Sequence, Tuple
 
 import numpy as np
 
-# 某类没有任何真值/预测像素时会出现 0/0，此时结果为 nan，不打印警告
 np.seterr(divide="ignore", invalid="ignore")
-
 
 class Evaluator:
     def __init__(self, num_class: int):
@@ -58,9 +51,9 @@ class Evaluator:
 
     @staticmethod
     def _to_2d_binary(arr: np.ndarray) -> np.ndarray:
-        """Convert HxW / HxWxC arrays to 2D binary map (0/1)."""
+
         if arr.ndim == 3:
-            # Multi-channel label/pred -> collapse to single channel.
+
             arr = np.any(arr > 0, axis=2).astype(np.uint8)
         elif arr.ndim == 2:
             arr = (arr > 0).astype(np.uint8)
@@ -70,30 +63,26 @@ class Evaluator:
 
     @staticmethod
     def _to_2d_multiclass(arr: np.ndarray) -> np.ndarray:
-        """Convert common multiclass layouts to 2D class-index map."""
+
         if arr.ndim == 2:
             return arr.astype(np.int64)
         if arr.ndim != 3:
             raise ValueError(f"Unsupported array shape for evaluation: {arr.shape}")
 
-        # HxWx1 -> HxW
         if arr.shape[2] == 1:
             return arr[:, :, 0].astype(np.int64)
 
-        # One-hot / score map: choose class index with max score.
         if np.issubdtype(arr.dtype, np.floating) or arr.max() <= 1:
             return np.argmax(arr, axis=2).astype(np.int64)
 
-        # RGB replicated grayscale labels: channels are identical.
         if arr.shape[2] >= 3 and np.array_equal(arr[:, :, 0], arr[:, :, 1]) and np.array_equal(arr[:, :, 1], arr[:, :, 2]):
             return arr[:, :, 0].astype(np.int64)
 
-        # Fallback: take the first channel as class index map.
         return arr[:, :, 0].astype(np.int64)
 
     @staticmethod
     def _resize_nearest_2d(src: np.ndarray, out_h: int, out_w: int) -> np.ndarray:
-        """Resize a 2D map with nearest-neighbor sampling."""
+
         if src.shape == (out_h, out_w):
             return src
         if src.shape[0] == 1 and src.shape[1] == 1:
@@ -124,9 +113,8 @@ class Evaluator:
         count = np.bincount(label, minlength=self.num_class ** 2)
         self.confusion_matrix += count.reshape(self.num_class, self.num_class)
 
-
 def binary_metrics(evaluator: Evaluator) -> Dict[str, float]:
-    """二值变化检测中“变化类”的各项指标（字典形式，便于写入 json / csv）。"""
+
     return {
         "IoU": float(evaluator.Intersection_over_Union()[1]),
         "F1": float(evaluator.F1()[1]),
@@ -136,30 +124,14 @@ def binary_metrics(evaluator: Evaluator) -> Dict[str, float]:
         "Kappa": float(evaluator.Kappa()[1]),
     }
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 模块决定与真值对照（审稿意见 6、7）
-# ─────────────────────────────────────────────────────────────────────────────
-
-# 把候选“判为非变化”的五种决定：候选优化剔除（dedup / dbscan）与结构校验（recovered / covered / noise）
 AUDIT_REASONS = ("dedup", "dbscan", "recovered", "covered", "noise")
 AUDIT_FIELDS = ("n", "n_on_change", "lost_px")
-
 
 def decision_audit(
     nodes_a: Sequence, states_a: Sequence, nodes_b: Sequence, states_b: Sequence,
     rejected: Sequence, change_map: np.ndarray, gt_change: np.ndarray, on_change_ratio: float = 0.5,
 ) -> Dict[str, Dict[str, Dict[str, int]]]:
-    """统计各模块“把候选判为非变化”的决定中有多少落在真实变化区域。
 
-    对每个 (提示词, 原因)：
-      n            作出该决定的候选数
-      n_on_change  其中掩码 ≥ on_change_ratio 落在真实变化区域的候选数（可能误判的真实变化对象）
-      lost_px      这些候选（该原因下的并集）覆盖、属于真实变化、但最终变化图中没有的像素数
-                   ——即该模块直接造成的漏检像素（同一像素若另有变化节点覆盖则不计）。
-    另有键 "_all"（不分提示词，像素按并集计）。用于验证 relax 不恢复孤立真实变化（意见 6）、
-    评估 DBSCAN 对各类别漏检的影响（意见 7）。剔除原因来自 node.reject_reason（candidate_opt 写入）。
-    """
     gt_b = np.asarray(gt_change) > 0
     missed = gt_b & ~(np.asarray(change_map) > 0)
     items = []
@@ -186,15 +158,13 @@ def decision_audit(
         out[label][reason]["lost_px"] = int(np.count_nonzero(u & missed))
     return out
 
-
 def merge_audit(total: Dict, part: Dict) -> None:
-    """把 decision_audit 的单幅结果累加到 total（原地）。"""
+
     for label, by_reason in part.items():
         for reason, rec in by_reason.items():
             dst = total.setdefault(label, {}).setdefault(reason, {k: 0 for k in AUDIT_FIELDS})
             for k in AUDIT_FIELDS:
                 dst[k] += int(rec.get(k, 0))
-
 
 def Pixel_evaluation(eva_test: Evaluator, result_name: str, PixelEva: bool = True):
     if PixelEva:
@@ -220,14 +190,13 @@ def Pixel_evaluation(eva_test: Evaluator, result_name: str, PixelEva: bool = Tru
             % (iou[1], pre[1], recall[1], f1[1])
         )
 
-
 def Semantic_metrics_evaluation(
     evaluator_t1: Evaluator,
     evaluator_t2: Evaluator,
     class_names,
     result_name: str,
 ):
-    """Report per-class and mean Precision/Recall/F1/IoU for semantic maps."""
+
     pre = 0.5 * (evaluator_t1.Precision() + evaluator_t2.Precision())
     recall = 0.5 * (evaluator_t1.Recall() + evaluator_t2.Recall())
     f1 = 0.5 * (evaluator_t1.F1() + evaluator_t2.F1())
