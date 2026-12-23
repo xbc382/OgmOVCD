@@ -37,7 +37,7 @@ DEFAULTS: Dict[str, str] = {
     "matching.dustbin": "True",
     "matching.dustbin_score": "0.5",
     "matching.match_threshold": "0.5",
-    "matching.assignment": "one_to_many",
+    "matching.assignment": "greedy",
     "graph.graph_steps": "relax+cover+noise",
     "graph.adjacency_factor": "6.0",
     "graph.max_neighbors": "8",

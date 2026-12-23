@@ -111,7 +111,7 @@ def build_specs(m: MatchConfig, c: CandidateConfig, g: GraphCheckConfig):
         ("matching", "dustbin", [True, False], "match", M("use_dustbin")),
         ("matching", "dustbin_score", [0.3, 0.4, 0.45, 0.5, 0.55, 0.6, 0.7], "match", M("dustbin_score")),
         ("matching", "match_threshold", [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8], "match", M("match_threshold")),
-        ("matching", "assignment", ["one_to_many", "greedy", "hungarian", "mutual"], "match", M("assignment")),
+        ("matching", "assignment", ["greedy", "hungarian", "mutual"], "match", M("assignment")),
 
         ("graph", "graph_steps", [["none"], ["relax"], ["cover"], ["noise"], ["relax", "cover"],
                                   ["relax", "noise"], ["cover", "noise"], ["relax", "cover", "noise"]],

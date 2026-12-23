@@ -107,7 +107,7 @@ def add_matching_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--dustbin-score", type=float, default=d.dustbin_score, help="z 虚拟节点得分")
     g.add_argument("--match-threshold", type=float, default=d.match_threshold, help="θ 匹配概率阈值")
     g.add_argument("--assignment", choices=ASSIGNMENTS, default=d.assignment,
-                   help="Sinkhorn 内部的分��方式：one_to_many（默认，允许一对多/多对一）/ greedy / hungarian / mutual")
+                   help="Sinkhorn 内部的一对一分配方式：greedy（默认）/ hungarian / mutual")
     g.add_argument("--allow-cross-label", action="store_true", help="允许不同提示词的节点相互匹配")
 
     g.add_argument("--second-order-weight", type=float, default=d.second_order_weight,

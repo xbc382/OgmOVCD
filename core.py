@@ -19,7 +19,7 @@ from models import Node
 OVERLAP_MODES = ("conditional", "iou", "max")
 POSITION_NORMS = ("object", "diag")
 MATCHING_METHODS = ("sinkhorn", "direct", "greedy", "hungarian", "hungarian_dustbin")
-ASSIGNMENTS = ("greedy", "hungarian", "mutual", "one_to_many")
+ASSIGNMENTS = ("greedy", "hungarian", "mutual")
 
 @dataclass
 class MatchConfig:
@@ -58,7 +58,7 @@ class MatchConfig:
     second_order_center: bool = False
 
     match_threshold: float = 0.5
-    assignment: str = "one_to_many"
+    assignment: str = "greedy"
     allow_cross_label: bool = False
 
     def __post_init__(self) -> None:

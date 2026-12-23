@@ -24,7 +24,7 @@ def main() -> None:
     add_flow_args(ap, with_visualize=False)
     ap.add_argument("--methods", nargs="+", default=list(METHODS))
     ap.add_argument("--assignments", nargs="+", default=None,
-                    help="只比较 Sinkhorn 内部的不同分配方式（greedy/hungarian/mutual/one_to_many）")
+                    help="只比较 Sinkhorn 内部的不同分配方式（greedy/hungarian/mutual）")
     ap.add_argument("--thetas", nargs="+", type=float,
                     default=[0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8])
     ap.add_argument("--output", required=True, help="输出 CSV 路径")
