@@ -1,0 +1,13 @@
+name,dataset,mode,conf,alpha,beta,gamma,window_size,window_stride,IoU
+LEVIR_c20,LEVIR,val,0.2,0.4,0.2,0.4,512,512,0.5193
+LEVIR_c30,LEVIR,val,0.3,0.4,0.2,0.4,512,512,0.5546
+LEVIR_c40,LEVIR,val,0.4,0.4,0.2,0.4,512,512,0.5832
+LEVIR_c50,LEVIR,val,0.5,0.4,0.2,0.4,512,512,0.6049
+LEVIR_c60,LEVIR,val,0.6,0.4,0.2,0.4,512,512,0.5367
+LEVIR_c70,LEVIR,val,0.7,0.4,0.2,0.4,512,512,0.3683
+WHU_c20,WHU,val,0.2,0.1,0.6,0.3,0,0,0.6123
+WHU_c30,WHU,val,0.3,0.1,0.6,0.3,0,0,0.6446
+WHU_c40,WHU,val,0.4,0.1,0.6,0.3,0,0,0.5594
+WHU_c50,WHU,val,0.5,0.1,0.6,0.3,0,0,0.4516
+WHU_c60,WHU,val,0.6,0.1,0.6,0.3,0,0,0.3106
+WHU_c70,WHU,val,0.7,0.1,0.6,0.3,0,0,0.1296

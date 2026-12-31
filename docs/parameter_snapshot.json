@@ -1,0 +1,279 @@
+{
+  "code_defaults": {
+    "MatchConfig": {
+      "feature_weight": 0.4,
+      "position_weight": 0.2,
+      "overlap_weight": 0.4,
+      "dynamic_weights": true,
+      "dynamic_delta": 0.1,
+      "dynamic_area_scale": 4.0,
+      "dynamic_aspect_scale": 2.0,
+      "position_norm": "object",
+      "position_radius_factor": 1.0,
+      "overlap_mode": "conditional",
+      "iou_upper": 0.75,
+      "containment_lower": 0.85,
+      "area_ratio_lower": 0.5,
+      "matching": "sinkhorn",
+      "temperature": 0.05,
+      "sinkhorn_iters": 100,
+      "use_dustbin": true,
+      "dustbin_score": 0.5,
+      "second_order_weight": 0.0,
+      "second_order_iters": 3,
+      "second_order_anneal": true,
+      "second_order_scale": 1.0,
+      "second_order_symmetric": true,
+      "second_order_neighbors": 8,
+      "second_order_adjacency_factor": 6.0,
+      "second_order_center": false,
+      "match_threshold": 0.5,
+      "assignment": "hungarian",
+      "allow_cross_label": false
+    },
+    "CandidateConfig": {
+      "dedup": true,
+      "dbscan": true,
+      "containment_thresh": 0.8,
+      "nms_iou_thresh": 0.6,
+      "dbscan_eps": 0.3,
+      "dbscan_min_samples": 3,
+      "position_weight": 0.5,
+      "small_area_ratio": 0.2,
+      "long_aspect_ratio": 2.5,
+      "low_compact_ratio": 0.5,
+      "keep_score_thresh": 0.8
+    },
+    "GraphCheckConfig": {
+      "relax": true,
+      "cover": true,
+      "noise": true,
+      "adjacency_factor": 6.0,
+      "max_neighbors": 8,
+      "min_neighbors": 2,
+      "shift_tolerance": 0.3,
+      "shift_spread_floor": 2.0,
+      "relaxed_ratio": 0.5,
+      "relaxed_min": 0.35,
+      "relaxed_mutual_best": true,
+      "cover_ratio": 0.7,
+      "noise_area_ratio": 0.0002,
+      "noise_small_relative": 0.1,
+      "noise_score_thresh": 0.7
+    }
+  },
+  "datasets": {
+    "CLCD_test": {
+      "data_root": "/root/autodl-tmp/CLCD",
+      "prompts": [
+        "water",
+        "low vegetation",
+        "tree",
+        "building",
+        "bare land",
+        "road",
+        "cropland"
+      ],
+      "confidence_threshold": 0.5,
+      "window_size": 0,
+      "window_stride": 0,
+      "feature_weight": 0.4,
+      "position_weight": 0.2,
+      "overlap_weight": 0.4,
+      "cache_dir": "./cache_second_prompt_pool/CLCD_test",
+      "output_dir": "./result/CLCD",
+      "expected_metrics": {
+        "IoU": 0.3256,
+        "F1": 0.4912,
+        "Precision": 0.5093,
+        "Recall": 0.4745
+      }
+    },
+    "LEVIR-CD_test": {
+      "data_root": "/root/autodl-tmp/LEVIR-CD",
+      "prompts": [
+        "building"
+      ],
+      "confidence_threshold": 0.5,
+      "window_size": 512,
+      "window_stride": 512,
+      "feature_weight": 0.4,
+      "position_weight": 0.2,
+      "overlap_weight": 0.4,
+      "cache_dir": "./cache_weight_conf/LEVIR_test_building",
+      "output_dir": "./result/weight_conf/LEVIR",
+      "expected_metrics": {
+        "IoU": 0.5645,
+        "F1": 0.7216,
+        "Precision": 0.629,
+        "Recall": 0.8462
+      }
+    },
+    "SECOND_building_test": {
+      "data_root": "/root/autodl-tmp/SECOND_binary/SECOND_building",
+      "prompts": [
+        "building"
+      ],
+      "confidence_threshold": 0.5,
+      "window_size": 0,
+      "window_stride": 0,
+      "feature_weight": 0.4,
+      "position_weight": 0.2,
+      "overlap_weight": 0.4,
+      "cache_dir": "./cache_second_prompt_pool/SECOND_building_test_pool_c50",
+      "output_dir": "./result/second/building",
+      "expected_metrics": {
+        "IoU": 0.479,
+        "F1": 0.6477,
+        "Precision": 0.5426,
+        "Recall": 0.8033
+      }
+    },
+    "SECOND_low_vegetation_test": {
+      "data_root": "/root/autodl-tmp/SECOND_binary/SECOND_low_vegetation",
+      "prompts": [
+        "low vegetation",
+        "grass"
+      ],
+      "confidence_threshold": 0.5,
+      "window_size": 0,
+      "window_stride": 0,
+      "feature_weight": 0.4,
+      "position_weight": 0.2,
+      "overlap_weight": 0.4,
+      "cache_dir": "./cache_second_prompt_pool/SECOND_low_vegetation_test_pool_c50",
+      "output_dir": "./result/second/low_vegetation",
+      "expected_metrics": {
+        "IoU": 0.2491,
+        "F1": 0.3988,
+        "Precision": 0.3953,
+        "Recall": 0.4025
+      }
+    },
+    "SECOND_play_ground_test": {
+      "data_root": "/root/autodl-tmp/SECOND_binary/SECOND_play_ground",
+      "prompts": [
+        "football court",
+        "basketball court",
+        "baseball court"
+      ],
+      "confidence_threshold": 0.5,
+      "window_size": 0,
+      "window_stride": 0,
+      "feature_weight": 0.4,
+      "position_weight": 0.2,
+      "overlap_weight": 0.4,
+      "cache_dir": "./cache_second_prompt_pool/SECOND_play_ground_test_pool_c50",
+      "output_dir": "./result/second/play_ground",
+      "expected_metrics": {
+        "IoU": 0.2967,
+        "F1": 0.4576,
+        "Precision": 0.5406,
+        "Recall": 0.3967
+      }
+    },
+    "SECOND_surface_test": {
+      "data_root": "/root/autodl-tmp/SECOND_binary/SECOND_surface",
+      "prompts": [
+        "the ground",
+        "bare land"
+      ],
+      "confidence_threshold": 0.5,
+      "window_size": 0,
+      "window_stride": 0,
+      "feature_weight": 0.4,
+      "position_weight": 0.2,
+      "overlap_weight": 0.4,
+      "cache_dir": "./cache_second_prompt_pool/SECOND_surface_test_pool_c50",
+      "output_dir": "./result/second/surface",
+      "expected_metrics": {
+        "IoU": 0.3358,
+        "F1": 0.5028,
+        "Precision": 0.4696,
+        "Recall": 0.541
+      }
+    },
+    "SECOND_tree_test": {
+      "data_root": "/root/autodl-tmp/SECOND_binary/SECOND_tree",
+      "prompts": [
+        "tree",
+        "forest"
+      ],
+      "confidence_threshold": 0.5,
+      "window_size": 0,
+      "window_stride": 0,
+      "feature_weight": 0.4,
+      "position_weight": 0.2,
+      "overlap_weight": 0.4,
+      "cache_dir": "./cache_second_prompt_pool/SECOND_tree_test_pool_c50",
+      "output_dir": "./result/second/tree",
+      "expected_metrics": {
+        "IoU": 0.1404,
+        "F1": 0.2462,
+        "Precision": 0.3651,
+        "Recall": 0.1858
+      }
+    },
+    "SECOND_water_test": {
+      "data_root": "/root/autodl-tmp/SECOND_binary/SECOND_water",
+      "prompts": [
+        "water",
+        "river",
+        "pond",
+        "sea"
+      ],
+      "confidence_threshold": 0.5,
+      "window_size": 0,
+      "window_stride": 0,
+      "feature_weight": 0.4,
+      "position_weight": 0.2,
+      "overlap_weight": 0.4,
+      "cache_dir": "./cache_second_prompt_pool/SECOND_water_test_pool_c50",
+      "output_dir": "./result/second/water",
+      "expected_metrics": {
+        "IoU": 0.2064,
+        "F1": 0.3422,
+        "Precision": 0.2855,
+        "Recall": 0.4269
+      }
+    },
+    "WHU-CD_test": {
+      "data_root": "/root/autodl-tmp/WHU_CD",
+      "prompts": [
+        "building"
+      ],
+      "confidence_threshold": 0.3,
+      "window_size": 0,
+      "window_stride": 0,
+      "feature_weight": 0.1,
+      "position_weight": 0.6,
+      "overlap_weight": 0.3,
+      "cache_dir": "./cache_weight_conf/WHU_test_building",
+      "output_dir": "./result/weight_conf/WHU",
+      "expected_metrics": {
+        "IoU": 0.6285,
+        "F1": 0.7719,
+        "Precision": 0.7222,
+        "Recall": 0.8289
+      }
+    }
+  },
+  "val_scans": {
+    "tau_theta(k=fig4)": {
+      "command": "run_ablation_group.py",
+      "dataset": "LEVIR-CD val",
+      "result": "logs/val/sensitivity_figures/iou_grid.csv"
+    },
+    "weights(k=fig5)": {
+      "command": "run_weight_sensitivity.py",
+      "result": [
+        "logs/val/LEVIR_weights_val/weight_sensitivity.csv",
+        "logs/val/WHU_weights_val/weight_sensitivity.csv"
+      ]
+    },
+    "confidence": {
+      "command": "run_graph_cd.py --mode val (6 values) + summarize_val_conf.py",
+      "result": "logs/val/val_conf_scan/summary.csv"
+    }
+  }
+}
